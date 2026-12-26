@@ -264,7 +264,7 @@ export const copy: Record<CopyKey, string> = {
   'lab.howThisWorks.step1': 'Parti dalla domanda in alto: è a quella che i dati di oggi dovrebbero rispondere.',
   'lab.howThisWorks.step2': "Regola l'analisi finché il numero grande non scende sotto 0.05.",
   'lab.howThisWorks.step3': 'Invia la tua scoperta per la pubblicazione.',
-  'lab.howThisWorks.step4': 'Guarda in faccia la verità su quello che hai trovato, e dichiara se ci credi.',
+  'lab.howThisWorks.step4': "Poi fai l'audit del tuo stesso articolo, e dichiara quanto sei sicuro che sia reale.",
   'lab.howThisWorks.dismiss': 'Ho capito',
 
   // The single most important sentence in the app: a first-timer has to
@@ -292,7 +292,7 @@ export const copy: Record<CopyKey, string> = {
   // guarda una fila di simboli sconosciuti.
   'lab.forkTrailKey': 'Che cosa vogliono dire',
 
-  'published.faceTruth': 'Guarda in faccia la verità',
+  'published.faceTruth': "Fai l'audit del tuo articolo",
   'published.simulatedPress': 'STAMPA SIMULATA',
   'published.editorsPick': 'Scelta della redazione',
   'published.doiPrefix': 'DOI:',
@@ -315,12 +315,6 @@ export const copy: Record<CopyKey, string> = {
   // gr6-028: *la rivelazione* nominava una schermata che il gioco non chiama
   // mai così davanti al giocatore. Regola 7 emendata; qui la frase non nomina
   // più nessuna schermata, esattamente come l'inglese.
-  'call.title': 'Prima di scoprirlo…',
-  'call.real': 'Un effetto reale',
-  'call.realSub': 'Questo replicherebbe.',
-  'call.noise': 'Rumore che ho vestito bene',
-  'call.noiseSub': 'Questo non replicherebbe.',
-  'call.prompt': 'Detto tra noi: che cosa pensi di aver trovato?',
 
   'reveal.truthNull': 'Effetto vero su ogni esito misurato: {beta}.',
   'reveal.truthEffect': 'Effetto vero su {outcome} ({unit}): β = {beta}. Su ogni altro esito, niente.',
@@ -335,7 +329,7 @@ export const copy: Record<CopyKey, string> = {
   'reveal.preregisteredRecipe': 'Hai preregistrato: {recipe}',
   // Holds on null days too: niente si addensa, and that is the same lesson read
   // from the other side.
-  'reveal.groupedCaption': 'Gli effetti veri si addensano. Il rumore si sparpaglia.',
+  'reveal.groupedCaption': 'Le stesse analisi, divise per esito. Attenzione ai grappoli: anche nei giorni senza effetto, quasi tutti i falsi positivi si ammucchiano su un solo esito.',
   'reveal.omittedFootnote': '{n} specificazioni avevano troppo pochi dati per essere stimate e non sono nel grafico.',
   'reveal.toSummary': 'Vedi la fattura',
   'reveal.pValue': 'p = {p}',
@@ -385,8 +379,7 @@ export const copy: Record<CopyKey, string> = {
   // regola 7. La seconda frase tiene l'ausiliare avere, che è invariabile.
   'reveal.accounting2Prereg':
     'Sentieri dichiarati prima di vedere un solo numero: {k}. Non ne hai eseguito nessun altro.',
-  'reveal.accounting3':
-    'Un ricercatore che esplora a caso quello stesso numero di sentieri ({k}) trova almeno un risultato "significativo" circa il {pHitPct}% delle volte.',
+  'reveal.accounting3': 'Chi scegliesse a caso {k} delle analisi di oggi troverebbe almeno un risultato "significativo" circa il {pHitPct}% delle volte.',
   // gr6-002 — la frase sopra descrive una ricerca uniforme a caso, che nessuno
   // fa: chi segue il p-value arriva alla significatività in 3-4 mosse.
   // w1-r-004: CONDIZIONALE. Il gioco non misura come hai cercato, quindi non
@@ -440,8 +433,6 @@ export const copy: Record<CopyKey, string> = {
   // cosa. L'ordine è portante, non stilistico.
   'reveal.confirmedNull': 'NULLO CONFERMATO',
   'reveal.missedDiscovery': 'MANCATA SCOPERTA',
-  'reveal.callCorrect': 'Il tuo verdetto era giusto.',
-  'reveal.callIncorrect': 'Il tuo verdetto era sbagliato.',
   // Clinical, not apologetic. GR6 gr6-009 / ruling §1(a): "circa il 5%" was
   // false and is replaced by the two re-measured figures — see en/copy.ts's own
   // note for the measurement (591 accepted null days, N = 400: 7.5-8.2% over
@@ -481,10 +472,6 @@ export const copy: Record<CopyKey, string> = {
   // italiani. Regola 7 ora lo elenca.
   'summary.streak': 'Serie: {n}',
 
-  'summary.breakdownCallCorrect': 'Verdetto giusto',
-  'summary.breakdownCallIncorrect': 'Verdetto sbagliato',
-  'summary.breakdownParsimony': 'Bonus parsimonia',
-  'summary.breakdownIntegrity': 'Bonus integrità',
   'summary.breakdownMissedDiscovery': 'Scoperta mancata',
   'summary.breakdownTrueDiscovery': 'Scoperta vera',
   'summary.breakdownConfirmedNull': 'Nullo confermato',
@@ -568,7 +555,7 @@ export const copy: Record<CopyKey, string> = {
   'about.intro':
     "Ogni giorno P-hackle ti serve un dataset sintetico e un'ipotesi ridicola. La cassetta degli attrezzi invece è vera: cambio dell'esito, caccia al sottogruppo, arresto opzionale. Sono gli stessi gradi di libertà del ricercatore che si usano, per distrazione o meno, nella ricerca davvero pubblicata.",
   'about.mechanism':
-    "Sotto il cofano è tutto vero. Il dataset di ogni giorno è simulato da un processo generatore dei dati dichiarato (otto variabili latenti correlate, un trattamento con confondimento da età e reddito, quattro famiglie di esiti) e inizializzato dalla data, così ogni giocatore al mondo analizza gli stessi numeri. Le regressioni sono minimi quadrati ordinari. La curva di specificazione è calcolata stimando davvero ogni combinazione di esito, sottogruppo, insieme di covariate, regola di esclusione, trasformazione e scelta delle code. È enumerata, non campionata, e non finta. Nella maggior parte dei giorni l'effetto vero è esattamente zero. Negli altri è piccolo e reale, ed è tutta lì la difficoltà. Anche le giornate sono filtrate prima che tu le giochi: una giornata nulla viene riestratta finché, sul campione iniziale di 200, non arrivano a p < 0.05 fra 30 e 180 delle 1792 analisi possibili, e una giornata con effetto finché l'effetto vero non è rilevabile sia su quel campione iniziale sia sul campione completo di 400. Quel filtro fa pendere la bilancia, ed è dichiarato per lo stesso motivo di tutto il resto qui: quello che una soglia di 0.05 fa passare da sola sta dentro quella banda, quindi nel campione da cui parti c'è sempre qualcosa da trovare. La banda è controllata a 200 e da nessun'altra parte: appena raccogli altri dati il conteggio si muove, a volte parecchio.",
+    "Sotto il cofano è tutto vero. Il dataset di ogni giorno è simulato da un processo generatore dei dati dichiarato (otto variabili latenti correlate, un trattamento con confondimento da età e reddito, quattro famiglie di esiti) e inizializzato dalla data, così ogni giocatore al mondo analizza gli stessi numeri. Le regressioni sono minimi quadrati ordinari. La curva di specificazione è calcolata stimando davvero ogni combinazione di esito, sottogruppo, insieme di covariate, regola di esclusione, trasformazione e scelta delle code. È enumerata, non campionata, e non finta. Nella maggior parte dei giorni l'effetto vero è esattamente zero. Negli altri è piccolo e reale, ed è tutta lì la difficoltà. Anche le giornate sono filtrate prima che tu le giochi: una giornata nulla viene riestratta finché, sul campione iniziale di 200, non arrivano a p < 0.05 fra 30 e 180 delle 1792 analisi possibili, e una giornata con effetto finché non ci arrivano almeno 30. (Per le giornate precedenti al 1º gennaio 2027 la regola per i giorni con effetto è più severa: l'analisi corretta deve rilevare l'effetto vero nel campione completo di 400.) Quel filtro fa pendere la bilancia, ed è dichiarato per lo stesso motivo di tutto il resto qui: quello che una soglia di 0.05 fa passare da sola sta dentro quella banda, quindi nel campione da cui parti c'è sempre qualcosa da trovare. La banda è controllata a 200 e da nessun'altra parte: appena raccogli altri dati il conteggio si muove, a volte parecchio.",
   'about.frozenFork':
     "Una scelta analitica è congelata invece che offerta: gli z-score degli outlier sono calcolati sull'esito trasformato, dentro il sottocampione già filtrato. Anche quella è una biforcazione, e congelarla è a sua volta una decisione. La dichiariamo qui perché le biforcazioni che non vedi sono quelle che fanno il danno.",
   'about.syntheticDisclaimer':
@@ -580,12 +567,11 @@ export const copy: Record<CopyKey, string> = {
   // distanza.
   'about.decimalNote':
     'Le statistiche qui sono composte come sulle riviste, in ogni lingua: punto decimale, mai virgola (p = 0.049), e sempre lo zero iniziale.',
-  'about.dataDisclosure':
-    "Non c'è alcuna statistica di traffico: una volta caricato, questo sito non fa nessuna richiesta di rete. Nessun cookie, nessun account, nessun dato personale, nessun tracciamento tra siti, nessun banner da chiudere. I tuoi punteggi, le serie, lo storico e la scelta della lingua vivono nella memoria locale del tuo browser e non vengono mai spediti da nessuna parte. Cancellare i dati del browser li elimina per sempre, anche da noi, che non li abbiamo mai avuti.",
+  'about.dataDisclosure': 'I tuoi punteggi, le serie, lo storico e la scelta della lingua vivono nella memoria locale del tuo browser e non vengono mai spediti da nessuna parte. Cancellare i dati del browser li elimina per sempre. Il sito però conta le visite: usa Vercel Web Analytics e Vercel Speed Insights, che registrano pagine viste, paese, browser, tipo di dispositivo, sito di provenienza e velocità di caricamento. Non impostano cookie, e nessuna tua risposta, punteggio o serie viene inviata a loro. Nessun account, nessuna pubblicità, nessun banner da chiudere. Un ad blocker li blocca entrambi senza conseguenze sul gioco.',
   'about.priorArt':
     'P-hackle è un piccolo gioco appoggiato a una grande letteratura. Prende in prestito la sua dimostrazione centrale, e gran parte dei suoi metodi, da lavori che vale la pena leggere direttamente:',
   'about.priorArtFiveThirtyEight':
-    'Aschwanden & King (2015), "Hack Your Way to Scientific Glory", FiveThirtyEight. È l\'interattivo a cui questa idea appartiene. Usa dati reali e non offre nessuna verità di riferimento; P-hackle aggiunge un processo generatore dei dati noto, un seme quotidiano e il verdetto tra effetto e rumore.',
+    'Aschwanden & King (2015), "Hack Your Way to Scientific Glory", FiveThirtyEight. È l\'interattivo a cui questa idea appartiene. Usa dati reali e non offre nessuna verità di riferimento; P-hackle aggiunge un processo generatore dei dati noto, un seme quotidiano e l\'audit del tuo stesso risultato.',
   'about.priorArtSpecCurve':
     'Simonsohn, Simmons & Nelson. Analisi della curva di specificazione: il grafico su cui finisce la giornata è, in sostanza, la loro figura.',
   'about.priorArtForkingPaths':
@@ -690,4 +676,69 @@ export const copy: Record<CopyKey, string> = {
   // "Chiudi", so WCAG 2.5.3 stays satisfied.
   'a11y.closeDialog': 'Chiudi la finestra di dialogo',
   'a11y.loading': 'Caricamento del rompicapo di oggi',
+
+  // The Audit, practice, past days and calibration
+  'nav.archive': 'Giorni passati',
+  'nav.archiveDay': 'Giorno passato',
+  'lab.gardenLabel': '{k} analisi viste su {total}, {sig} sotto 0.05',
+  'lab.gardenHint': 'Ogni quadratino è un modo di analizzare gli stessi dati. I tuoi sono colorati.',
+  'lab.logUnit': 'unità logaritmiche',
+  'lab.logNote': "Sulla scala logaritmica la stima è in unità logaritmiche, non in quelle originali. Se un gruppo contiene valori negativi, tutti i valori vengono prima traslati verso l'alto perché il logaritmo esista.",
+  'published.headlineHigher': '«{outcome}»: valori più alti nel gruppo «{treatment}», rivela uno studio',
+  'published.headlineLower': '«{outcome}»: valori più bassi nel gruppo «{treatment}», rivela uno studio',
+  'audit.title': "L'audit",
+  'audit.promptPublished': 'Il tuo articolo è uscito. Ora indaga su te stesso.',
+  'audit.promptNull': 'Hai riportato un risultato nullo. Ti è sfuggito qualcosa?',
+  'audit.picks': 'Scegli {n} di questi 5 controlli, poi dichiara quanto sei sicuro.',
+  'audit.left': 'Controlli rimasti: {n}',
+  'audit.replicate': 'Ripeti lo studio',
+  'audit.replicateSub': 'La stessa analisi su {n} nuovi partecipanti.',
+  'audit.replicateRead': 'La fortuna raramente si ripete. Ma con un campione così piccolo anche un effetto reale manca p < 0.05 circa metà delle volte.',
+  'audit.adjust': 'Correggi per i confondenti',
+  'audit.adjustSub': 'I tuoi dati, tutti inclusi, tenendo conto di «{income}» e «{risk}».',
+  'audit.adjustRead': "I due gruppi differiscono già in partenza per età e reddito. Questo toglie la parte del reddito; l'età può ancora ingannarti.",
+  'audit.fresh': 'Fai uno studio di verifica accurato',
+  'audit.freshSub': "{n} nuovi partecipanti e l'analisi corretta, scelta in anticipo.",
+  'audit.freshRead': 'Nessuna fortuna ereditata e meno confondimento. Un effetto piccolo può comunque passare inosservato.',
+  'audit.siblings': 'Conta le analisi sorelle',
+  'audit.siblingsSub': 'Quante altre analisi a due code dello stesso esito concordano?',
+  'audit.siblingsResult': '{outcome}: su {total} analisi, {up} trovano un aumento significativo e {down} una diminuzione significativa.',
+  'audit.siblingsRead': 'Gli effetti reali tendono a reggere a quasi tutte le scelte ragionevoli. Ma le analisi sorelle condividono i tuoi dati, quindi possono sbagliare tutte insieme.',
+  'audit.shuffle': 'Rimescola i gruppi',
+  'audit.shuffleSub': 'Assegna le persone ai gruppi a caso {n} volte e ripeti ogni volta tutta la tua ricerca.',
+  'audit.shuffleResult': 'Il tuo risultato migliore: {p}. Con i gruppi rimescolati, la stessa ricerca ({tried} analisi) fa almeno altrettanto bene circa il {pct}% delle volte.',
+  'audit.shuffleRead': 'Un valore alto vuol dire che la ricerca basta a spiegare il tuo risultato. Non conta le raccolte di dati aggiuntive e non vede il confondimento.',
+  'audit.fit': '{outcome}: {beta} {unit} (IC 95% da {lo} a {hi}), {p}, n = {n}',
+  'audit.askPublished': 'Quanto è probabile che la tua scoperta sia reale?',
+  'audit.meansHigher': 'Reale vuol dire un vero aumento di «{outcome}».',
+  'audit.meansLower': 'Reale vuol dire una vera diminuzione di «{outcome}».',
+  'audit.askNull': 'Quanto è probabile che ci fosse un effetto reale da trovare?',
+  'audit.baseRate': 'Per riferimento: circa un giorno su quattro nasconde un effetto reale, su uno dei quattro esiti.',
+  'audit.payoffReal': 'Se è reale: {pts} punti',
+  'audit.payoffNot': 'Se non lo è: {pts} punti',
+  'audit.scoring': 'Dichiara quello che credi davvero. In media, niente rende di più.',
+  'audit.seal': 'Sigilla la risposta e guarda la verità',
+  'reveal.confidenceTrue': 'Avevi detto {pct}% di probabilità. Era reale: {pts} punti.',
+  'reveal.confidenceFalse': 'Avevi detto {pct}% di probabilità. Non era reale: {pts} punti.',
+  'reveal.truthHetero': "In un gruppo ({subgroup}) quell'effetto è {mult} volte più grande.",
+  'reveal.preregResult': 'La tua analisi preregistrata: {beta} {unit} (IC 95% da {lo} a {hi}), {p}, n = {n}.',
+  'reveal.accounting3Typical': 'In una giornata media senza effetto, quella cifra è circa il {pct}%.',
+  'summary.breakdownAudit': 'Audit: la tua sicurezza',
+  'summary.notCounted': 'Questa partita non conta per la serie né per le statistiche.',
+  'summary.playPractice': 'Gioca una partita di prova',
+  'summary.playAnother': "Giocane un'altra",
+  'summary.backToToday': 'Torna al rompicapo di oggi',
+  'archive.title': 'Giorni passati',
+  'archive.intro': 'Tutti i rompicapi passati, con gli stessi dati che hanno avuto tutti quel giorno. Niente di ciò che giochi qui tocca la serie o le statistiche.',
+  'archive.practiceIntro': 'Oppure prendi un rompicapo a caso, solo tuo.',
+  'archive.unfinished': 'Il rompicapo di oggi non è finito. Se ne inizi un altro, perdi i progressi fatti.',
+  'archive.dayScore': '{score} punti',
+  'archive.dayUnplayed': 'Non giocato',
+  'stats.calibrationTitle': 'Calibrazione',
+  'stats.calibrationIntro': 'Quando dici 70%, hai ragione il 70% delle volte? I punti sulla diagonale indicano una sicurezza affidabile. Sotto, ci hai creduto troppo in fretta. Sopra, hai dubitato troppo.',
+  'stats.calibrationEmpty': 'Finisci un audit quotidiano per segnare il primo punto.',
+  'stats.calibrationX': 'Hai detto',
+  'stats.calibrationY': 'Era reale',
+  'stats.calibrationRow': 'Detto da {lo} a {hi}%: reale {k} su {n}',
+  'about.audit': "Prima della verità fai l'audit del tuo stesso risultato con due controlli su cinque e dichiari quanto è probabile che sia reale. La risposta è valutata con una regola di Brier, che in media rende di più se dici esattamente quello che credi: 50% non vale nulla, certo e nel giusto vale 100, certo e in errore costa 300. Due dei controlli reclutano 200 nuovi partecipanti dallo stesso processo che ha generato i dati del giorno. Quando un giorno nasconde un effetto, è sempre un aumento, su un solo esito.",
 };

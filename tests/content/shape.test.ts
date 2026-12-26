@@ -1118,7 +1118,7 @@ describe('GR6 gr6-004 — About discloses the acceptance band, in numbers the en
       content: enContent,
       band: new RegExp(`between ${LO} and ${HI} of the ${allSpecs().length} `),
       openingSample: /in the opening sample of 200\b/,
-      effectGate: /both in that opening sample and in the full sample of 400\b/,
+      effectGate: /until at least 30 of them do\..*1 January 2027.*full sample of 400\b/,
       drift: /checked at 200 and nowhere else/,
       redraw: /redrawn/,
     },
@@ -1127,7 +1127,7 @@ describe('GR6 gr6-004 — About discloses the acceptance band, in numbers the en
       content: itContent,
       band: new RegExp(`fra ${LO} e ${HI} delle ${allSpecs().length} `),
       openingSample: /sul campione iniziale di 200\b/,
-      effectGate: /sia su quel campione iniziale sia sul campione completo di 400\b/,
+      effectGate: /finché non ci arrivano almeno 30\..*1º gennaio 2027.*campione completo di 400\b/,
       drift: /controllata a 200 e da nessun'altra parte/,
       redraw: /riestratta/,
     },
@@ -1136,7 +1136,7 @@ describe('GR6 gr6-004 — About discloses the acceptance band, in numbers the en
       content: esContent,
       band: new RegExp(`entre ${LO} y ${HI} de los ${allSpecs().length} `),
       openingSample: /en la muestra inicial de 200\b/,
-      effectGate: /tanto en esa muestra inicial como en la muestra completa de 400\b/,
+      effectGate: /hasta que lo alcanzan al menos 30\..*1 de enero de 2027.*muestra completa de 400\b/,
       drift: /se comprueba en 200 y en ningún otro sitio/,
       redraw: /se vuelve a sortear/,
     },
@@ -1162,14 +1162,14 @@ describe('GR6 gr6-004 — About discloses the acceptance band, in numbers the en
   // state.n, so a peeking player can be shown a count outside it (measured:
   // 8 of 21 accepted null days at n=400, one of them 37 -> 5). The sentence
   // must carry its own n, must disclose that the count moves, and must name
-  // both halves of the effect-day gate rather than only the 400 one.
+  // the effect-day rule on both sides of REBALANCE_FROM.
   it.each(LOCALES)('$name: scopes the band to the opening sample, and says the count moves', ({ content, openingSample, drift }) => {
     const value = content.copy['about.mechanism'];
     expect(value).toMatch(openingSample);
     expect(value).toMatch(drift);
   });
 
-  it.each(LOCALES)('$name: discloses BOTH halves of the effect-day gate', ({ content, effectGate }) => {
+  it.each(LOCALES)('$name: discloses the effect-day rule, before and after 2027', ({ content, effectGate }) => {
     expect(content.copy['about.mechanism']).toMatch(effectGate);
   });
 

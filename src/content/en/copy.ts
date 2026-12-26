@@ -265,15 +265,9 @@ export type CopyKey =
   // motion (a fifth, un-budgeted animation).
   | 'published.altmetricScore'
   | 'published.altmetricPercentile'
-  | 'call.title'
-  | 'call.real'
-  | 'call.noise'
   // T16 additions: §2.6 words the two option cards as a claim plus its
   // testable consequence ("A real effect — this would replicate"), so each
   // card needs a second line.
-  | 'call.realSub'
-  | 'call.noiseSub'
-  | 'call.prompt'
   | 'reveal.truthNull'
   | 'reveal.truthEffect'
   | 'reveal.curveCaption'
@@ -371,8 +365,6 @@ export type CopyKey =
   // `verdictStamp` — and one key cannot carry two verdicts.
   | 'reveal.confirmedNull'
   | 'reveal.missedDiscovery'
-  | 'reveal.callCorrect'
-  | 'reveal.callIncorrect'
   // T18 addition: §2.8's own parenthetical for the prereg sig+null row ("a
   // real 5% false positive — teachable"; the parenthetical is quoted here as
   // the spec wrote it, but the RATE is not 5% in this DGP — see the value's own
@@ -396,10 +388,6 @@ export type CopyKey =
   // "(share.*)" ownership note — flagged in the T13 report: the breakdown's
   // return TYPE requires real CopyKey members and none pre-existed for these
   // rows (unlike the call/stamp rows, which reuse existing reveal.* keys).
-  | 'summary.breakdownCallCorrect'
-  | 'summary.breakdownCallIncorrect'
-  | 'summary.breakdownParsimony'
-  | 'summary.breakdownIntegrity'
   | 'summary.breakdownMissedDiscovery'
   | 'summary.breakdownTrueDiscovery'
   | 'summary.breakdownConfirmedNull'
@@ -551,7 +539,70 @@ export type CopyKey =
   | 'a11y.dataCut'
   | 'a11y.shareButton'
   | 'a11y.closeDialog'
-  | 'a11y.loading';
+  | 'a11y.loading'
+  | 'nav.archive'
+  | 'nav.archiveDay'
+  | 'lab.gardenLabel'
+  | 'lab.gardenHint'
+  | 'lab.logUnit'
+  | 'lab.logNote'
+  | 'published.headlineHigher'
+  | 'published.headlineLower'
+  | 'audit.title'
+  | 'audit.promptPublished'
+  | 'audit.promptNull'
+  | 'audit.picks'
+  | 'audit.left'
+  | 'audit.replicate'
+  | 'audit.replicateSub'
+  | 'audit.replicateRead'
+  | 'audit.adjust'
+  | 'audit.adjustSub'
+  | 'audit.adjustRead'
+  | 'audit.fresh'
+  | 'audit.freshSub'
+  | 'audit.freshRead'
+  | 'audit.siblings'
+  | 'audit.siblingsSub'
+  | 'audit.siblingsResult'
+  | 'audit.siblingsRead'
+  | 'audit.shuffle'
+  | 'audit.shuffleSub'
+  | 'audit.shuffleResult'
+  | 'audit.shuffleRead'
+  | 'audit.fit'
+  | 'audit.askPublished'
+  | 'audit.meansHigher'
+  | 'audit.meansLower'
+  | 'audit.askNull'
+  | 'audit.baseRate'
+  | 'audit.payoffReal'
+  | 'audit.payoffNot'
+  | 'audit.scoring'
+  | 'audit.seal'
+  | 'reveal.confidenceTrue'
+  | 'reveal.confidenceFalse'
+  | 'reveal.truthHetero'
+  | 'reveal.preregResult'
+  | 'reveal.accounting3Typical'
+  | 'summary.breakdownAudit'
+  | 'summary.notCounted'
+  | 'summary.playPractice'
+  | 'summary.playAnother'
+  | 'summary.backToToday'
+  | 'archive.title'
+  | 'archive.intro'
+  | 'archive.practiceIntro'
+  | 'archive.unfinished'
+  | 'archive.dayScore'
+  | 'archive.dayUnplayed'
+  | 'stats.calibrationTitle'
+  | 'stats.calibrationIntro'
+  | 'stats.calibrationEmpty'
+  | 'stats.calibrationX'
+  | 'stats.calibrationY'
+  | 'stats.calibrationRow'
+  | 'about.audit';
 
 export const copy: Record<CopyKey, string> = {
   // KEPT DELIBERATELY THOUGH NOTHING RENDERS IT (final review's dead-key
@@ -846,7 +897,7 @@ export const copy: Record<CopyKey, string> = {
   'lab.howThisWorks.step1': "Start from the question at the top: that is what today's data is supposed to answer.",
   'lab.howThisWorks.step2': 'Adjust the analysis until the big number drops below 0.05.',
   'lab.howThisWorks.step3': 'Submit your finding for publication.',
-  'lab.howThisWorks.step4': 'Face the truth about what you found, and say whether you believe it.',
+  'lab.howThisWorks.step4': 'Then audit your own paper, and say how sure you are that it is real.',
   'lab.howThisWorks.dismiss': 'Got it',
 
   // T31 — the dial's explainer. Plain words: what the number means, and what
@@ -894,7 +945,7 @@ export const copy: Record<CopyKey, string> = {
   // now" versus "take me to the reference page").
   'lab.forkTrailKey': 'What these mean',
 
-  'published.faceTruth': 'Face the truth',
+  'published.faceTruth': 'Audit your own paper',
   'published.simulatedPress': 'SIMULATED PRESS',
   'published.editorsPick': "Editor's Pick",
   'published.doiPrefix': 'DOI:',
@@ -970,15 +1021,9 @@ export const copy: Record<CopyKey, string> = {
   // KEY PREFIX is unchanged — it is developer vocabulary in a place developers
   // read, which is exactly where it belongs.
   // ------------------------------------------------------------------
-  'call.title': 'Before you find out…',
   // T37 (audit §5.9): call.real and call.noise sit on <button>s, but they are
   // CLAIMS the player selects, not actions they perform. Option titles, not
   // commands -- never verbify them in translation.
-  'call.real': 'A real effect',
-  'call.realSub': 'This would replicate.',
-  'call.noise': 'Noise I dressed up',
-  'call.noiseSub': 'This would not replicate.',
-  'call.prompt': 'Between us: what do you think you found?',
 
   // §2.7.1. {beta} is always "0.000" here — it is a parameter rather than a
   // literal only so the numeral can be typeset in mono (R2.4); translate the
@@ -998,7 +1043,7 @@ export const copy: Record<CopyKey, string> = {
   'reveal.preregisteredRecipe': 'You preregistered: {recipe}',
   // §7.3 pins this sentence. It holds on null days too: nothing clusters, and
   // that is the same lesson read from the other side.
-  'reveal.groupedCaption': 'Real effects cluster. Noise scatters.',
+  'reveal.groupedCaption': 'The same analyses, split by outcome. Beware of clusters: on days with no effect, most false hits still pile up on a single outcome.',
   'reveal.omittedFootnote': '{n} specifications had too little data to analyze and are not plotted.',
   'reveal.toSummary': 'See the invoice',
   'reveal.pValue': 'p = {p}',
@@ -1136,8 +1181,7 @@ export const copy: Record<CopyKey, string> = {
   // preregistering player HAS read a briefing, so "any data" overstated it.
   // prereg.intro's own wording, which IT and ES had already followed.
   'reveal.accounting2Prereg': 'You committed to {k} of them before seeing a single number, and ran nothing else.',
-  'reveal.accounting3':
-    'A researcher randomly exploring {k} of them finds at least one "significant" result about {pHitPct}% of the time.',
+  'reveal.accounting3': 'Someone picking {k} of today\'s analyses at random would find at least one "significant" result about {pHitPct}% of the time.',
   // GR6 gr6-002: the honest second half of the sentence above. Measured, a
   // greedy hill-climber on the visible p-value publishes in a median of 3-4
   // evaluations against pHit[4] = 0.181, so the random-explorer figure reads as
@@ -1204,8 +1248,6 @@ export const copy: Record<CopyKey, string> = {
   // catalogs directly.
   'reveal.confirmedNull': 'CONFIRMED NULL',
   'reveal.missedDiscovery': 'MISSED DISCOVERY',
-  'reveal.callCorrect': 'Your call was correct.',
-  'reveal.callIncorrect': 'Your call was wrong.',
   // T18 addition: §2.8's own parenthetical, spelled out. Clinical register
   // (Act II), not an apology.
   //
@@ -1273,10 +1315,6 @@ export const copy: Record<CopyKey, string> = {
 
   // §2.8 scoring-table row labels for the Summary "fee invoice" breakdown —
   // see the CopyKey union above for why these were added under T13.
-  'summary.breakdownCallCorrect': 'Correct call',
-  'summary.breakdownCallIncorrect': 'Incorrect call',
-  'summary.breakdownParsimony': 'Parsimony bonus',
-  'summary.breakdownIntegrity': 'Integrity bonus',
   'summary.breakdownMissedDiscovery': 'Missed discovery',
   'summary.breakdownTrueDiscovery': 'True discovery',
   'summary.breakdownConfirmedNull': 'Confirmed null',
@@ -1428,7 +1466,7 @@ export const copy: Record<CopyKey, string> = {
   // without printing three thresholds nobody can act on.
   // ------------------------------------------------------------------
   'about.mechanism':
-    "Everything under the hood is real. Each day's dataset is simulated from a declared data-generating process (eight correlated latent variables, a treatment confounded with age and income, four outcome families) and seeded from the date, so every player in the world analyzes the same numbers. The regressions are ordinary least squares. The specification curve is computed by actually running every combination of outcome, subgroup, covariate set, exclusion rule, transform and tail choice. It is enumerated, not sampled, and not faked. On most days the true effect is exactly zero. On the rest it is small and real, which is the whole difficulty. The days themselves are filtered before you play them: a null day is redrawn until between 30 and 180 of the 1792 possible analyses reach p < 0.05 in the opening sample of 200, and an effect day is redrawn until the real effect is detectable both in that opening sample and in the full sample of 400. That filter is a thumb on the scale, and it is disclosed for the same reason as everything else here: what a 0.05 threshold turns up on its own sits inside that band, so the sample you start with always has something in it to find. The band is checked at 200 and nowhere else, so once you collect more data the count moves, sometimes a long way.",
+    "Everything under the hood is real. Each day's dataset is simulated from a declared data-generating process (eight correlated latent variables, a treatment confounded with age and income, four outcome families) and seeded from the date, so every player in the world analyzes the same numbers. The regressions are ordinary least squares. The specification curve is computed by actually running every combination of outcome, subgroup, covariate set, exclusion rule, transform and tail choice. It is enumerated, not sampled, and not faked. On most days the true effect is exactly zero. On the rest it is small and real, which is the whole difficulty. The days themselves are filtered before you play them: a null day is redrawn until between 30 and 180 of the 1792 possible analyses reach p < 0.05 in the opening sample of 200, and an effect day is redrawn until at least 30 of them do. (Days before 1 January 2027 use a stricter rule for effect days: the adjusted analysis has to detect the real effect in the full sample of 400.) That filter is a thumb on the scale, and it is disclosed for the same reason as everything else here: what a 0.05 threshold turns up on its own sits inside that band, so the sample you start with always has something in it to find. The band is checked at 200 and nowhere else, so once you collect more data the count moves, sometimes a long way.",
   'about.frozenFork':
     'One analytical choice is frozen rather than offered: outlier z-scores are computed on the transformed outcome, within the filtered subsample. That is itself a fork, and freezing it is itself a decision. It is disclosed here because the forks you cannot see are the ones that do the damage.',
   'about.syntheticDisclaimer':
@@ -1445,12 +1483,11 @@ export const copy: Record<CopyKey, string> = {
   // that says out loud.
   'about.decimalNote':
     'Statistics here are set the way journals set them, in every language: a decimal point, never a comma (p = 0.049), and a leading zero on every one.',
-  'about.dataDisclosure':
-    "There are no analytics at all: this site makes no network requests once it has loaded. No cookies, no accounts, no personal data, no cross-site tracking, no banner to dismiss. Your scores, streaks, history and language choice live in your browser's local storage and are never sent anywhere. Clearing your browser data deletes them permanently, including from us, who never had them.",
+  'about.dataDisclosure': "Your scores, streaks, history and language choice live in your browser's local storage and are never sent anywhere. Clearing your browser data deletes them permanently. The site does count visits: it uses Vercel Web Analytics and Vercel Speed Insights, which report page views, country, browser, device type, referring site and loading speed. They set no cookies, and no answer, score or streak of yours is sent to them. There are no accounts, no ads and no banner to dismiss. An ad blocker will block both without affecting the game.",
   'about.priorArt':
     'P-hackle is a small game standing on a large literature. It borrows its central demonstration, and most of its methods, from work worth reading directly:',
   'about.priorArtFiveThirtyEight':
-    'Aschwanden & King (2015), "Hack Your Way to Scientific Glory," FiveThirtyEight. The interactive that owns this idea. It uses real data and offers no ground truth; P-hackle adds a known data-generating process, a daily seed, and the real-or-noise call.',
+    'Aschwanden & King (2015), "Hack Your Way to Scientific Glory," FiveThirtyEight. The interactive that owns this idea. It uses real data and offers no ground truth; P-hackle adds a known data-generating process, a daily seed, and an audit of your own result.',
   // gr6-028: "the chart in the reveal" → the chart the day ends on.
   'about.priorArtSpecCurve':
     'Simonsohn, Simmons & Nelson. Specification curve analysis: the chart the day ends on is, essentially, their figure.',
@@ -1615,4 +1652,69 @@ export const copy: Record<CopyKey, string> = {
   'a11y.shareButton': 'Copy share result to clipboard',
   'a11y.closeDialog': 'Close dialog',
   'a11y.loading': "Loading today's puzzle",
+
+  // The Audit, practice, past days and calibration
+  'nav.archive': 'Past days',
+  'nav.archiveDay': 'Past day',
+  'lab.gardenLabel': '{k} of {total} analyses seen, {sig} below 0.05',
+  'lab.gardenHint': 'Each square is one way to analyze the same data. Yours are filled in.',
+  'lab.logUnit': 'log units',
+  'lab.logNote': 'On the log scale the estimate is in log units, not in the original ones. If a group contains negative values, every value is shifted up first so that the log exists.',
+  'published.headlineHigher': '"{outcome}" Runs Higher in the "{treatment}" Group, Study Finds',
+  'published.headlineLower': '"{outcome}" Runs Lower in the "{treatment}" Group, Study Finds',
+  'audit.title': 'The Audit',
+  'audit.promptPublished': 'Your paper is out. Now investigate it yourself.',
+  'audit.promptNull': 'You reported a null result. Did you miss something?',
+  'audit.picks': 'Pick {n} of these 5 checks, then say how sure you are.',
+  'audit.left': 'Checks left: {n}',
+  'audit.replicate': 'Repeat the study',
+  'audit.replicateSub': 'The same analysis on {n} new participants.',
+  'audit.replicateRead': 'Luck rarely strikes twice. But in a sample this small, a real effect also misses p < 0.05 about half the time.',
+  'audit.adjust': 'Adjust for confounders',
+  'audit.adjustSub': 'Your data, everyone included, accounting for "{income}" and "{risk}".',
+  'audit.adjustRead': 'The two groups differ in age and income to begin with. This removes the income part; age can still mislead you.',
+  'audit.fresh': 'Run a careful follow-up',
+  'audit.freshSub': '{n} new participants and the adjusted analysis, chosen in advance.',
+  'audit.freshRead': 'No luck carried over and less confounding. A small effect can still slip through unseen.',
+  'audit.siblings': 'Count the sibling analyses',
+  'audit.siblingsSub': 'How many other two-tailed analyses of the same outcome agree?',
+  'audit.siblingsResult': '{outcome}: {up} of {total} analyses find a significant increase, {down} a significant decrease.',
+  'audit.siblingsRead': 'Real effects tend to survive most reasonable choices. But the siblings share your data, so they can all be wrong together.',
+  'audit.shuffle': 'Shuffle the groups',
+  'audit.shuffleSub': 'Assign people to groups at random {n} times and repeat your whole search each time.',
+  'audit.shuffleResult': 'Your best result: {p}. With shuffled groups, the same search ({tried} analyses) does at least as well about {pct}% of the time.',
+  'audit.shuffleRead': 'A high figure means that searching is enough to explain your result. It does not count extra batches of data, and it cannot see confounding.',
+  'audit.fit': '{outcome}: {beta} {unit} (95% CI {lo} to {hi}), {p}, n = {n}',
+  'audit.askPublished': 'How likely is it that your finding is real?',
+  'audit.meansHigher': 'Real means a true increase in "{outcome}".',
+  'audit.meansLower': 'Real means a true decrease in "{outcome}".',
+  'audit.askNull': 'How likely is it that there was a real effect to find?',
+  'audit.baseRate': 'For reference: about one day in four hides a real effect, on one of the four outcomes.',
+  'audit.payoffReal': 'If it is real: {pts} points',
+  'audit.payoffNot': 'If it is not: {pts} points',
+  'audit.scoring': 'Say what you really believe. On average, nothing scores better.',
+  'audit.seal': 'Seal my answer and face the truth',
+  'reveal.confidenceTrue': 'You said {pct}% likely. It was real: {pts} points.',
+  'reveal.confidenceFalse': 'You said {pct}% likely. It was not real: {pts} points.',
+  'reveal.truthHetero': 'In one group ({subgroup}) that effect is {mult} times as large.',
+  'reveal.preregResult': 'Your preregistered analysis: {beta} {unit} (95% CI {lo} to {hi}), {p}, n = {n}.',
+  'reveal.accounting3Typical': 'On an average day with no effect, that figure is about {pct}%.',
+  'summary.breakdownAudit': 'Audit: your confidence',
+  'summary.notCounted': 'This one does not count towards your streak or your stats.',
+  'summary.playPractice': 'Play a practice puzzle',
+  'summary.playAnother': 'Play another',
+  'summary.backToToday': "Back to today's puzzle",
+  'archive.title': 'Past days',
+  'archive.intro': 'Every past puzzle, with the same data everyone got that day. Nothing played here touches your streak or your stats.',
+  'archive.practiceIntro': 'Or take a random puzzle nobody else has.',
+  'archive.unfinished': "Today's puzzle is not finished. Starting another one discards your progress on it.",
+  'archive.dayScore': '{score} points',
+  'archive.dayUnplayed': 'Not played',
+  'stats.calibrationTitle': 'Calibration',
+  'stats.calibrationIntro': 'When you say 70%, are you right 70% of the time? Dots on the diagonal mean your confidence can be trusted. Below it, you believed too easily. Above it, you doubted too much.',
+  'stats.calibrationEmpty': 'Finish a daily Audit to place your first dot.',
+  'stats.calibrationX': 'You said',
+  'stats.calibrationY': 'It was real',
+  'stats.calibrationRow': 'Said {lo} to {hi}%: real {k} of {n}',
+  'about.audit': "Before the truth, you audit your own result with two of five checks and state how likely it is to be real. That answer is scored with a Brier rule, which pays best on average when you say exactly what you believe: 50% earns nothing, certain and right earns 100, certain and wrong costs 300. Two of the checks recruit 200 new participants from the same process that produced the day's data. When a day does hide an effect, it is always an increase, on one outcome only.",
 };

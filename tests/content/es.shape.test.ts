@@ -376,7 +376,7 @@ describe('Spanish copy catalog', () => {
     const sampled = [
       'nav.tagline',
       'lab.submit',
-      'call.prompt',
+      'audit.scoring',
       'reveal.groupedCaption',
       'about.intro',
       'prereg.commit',
