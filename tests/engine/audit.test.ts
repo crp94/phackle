@@ -100,13 +100,11 @@ describe('the 2027 rule for effect days', () => {
   });
 
   it('no longer guarantees that the adjusted analysis finds the effect', () => {
-    let missed = 0;
-    for (let seed = 1, effects = 0; effects < 25; seed++) {
-      const day = generatePractice(seed, 20);
-      if (day.puzzle.dayType !== 'effect') continue;
-      effects++;
-      if (runSpecCore(day.data, canonicalSpecFor(day.puzzle.trueOutcome!), 400).p >= 0.05) missed++;
+    let missed = false;
+    for (let seed = 1; seed <= 200 && !missed; seed++) {
+      const { puzzle, data } = generatePractice(seed, 20);
+      missed = puzzle.dayType === 'effect' && runSpecCore(data, canonicalSpecFor(puzzle.trueOutcome!), 400).p >= 0.05;
     }
-    expect(missed).toBeGreaterThan(0);
+    expect(missed).toBe(true);
   });
 });
