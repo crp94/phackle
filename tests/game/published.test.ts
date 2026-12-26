@@ -11,6 +11,7 @@ import {
   pressForDay,
   egregiousnessTierFromSpec,
   hackingMoves,
+  headlineFits,
   substituteEffect,
 } from '../../src/game/published';
 import { content as enContent } from '../../src/content/en';
@@ -730,4 +731,26 @@ describe('T39a — the day-is-covered-by-name guarantee (owner directive from pl
   // Card 1 is deliberately deterministic per (scenario, tier) — that is T39a's
   // covered-by-name guarantee — so "the whole page differs across dates" is not
   // a property this design has, and asserting it here would be a false law.
+});
+
+describe('headlineFits', () => {
+  it('needs an increase in the outcome the headline is about (outcome 0 by default)', () => {
+    expect(headlineFits('some-scenario', 0, 0.2)).toBe(true);
+    expect(headlineFits('some-scenario', 1, 0.2)).toBe(false);
+  });
+
+  it('never fits a decrease or a zero effect', () => {
+    expect(headlineFits('some-scenario', 0, -0.2)).toBe(false);
+    expect(headlineFits('some-scenario', 0, 0)).toBe(false);
+  });
+
+  it.each([
+    ['vinyl-dinner-party', 1],
+    ['cafe-peer-review', 2],
+    ['browser-tabs-side-projects', 2],
+  ] as const)('%s is about outcome %i', (id, outcome) => {
+    expect(enContent.scenarios.map((s) => s.id)).toContain(id);
+    expect(headlineFits(id, outcome, 0.2)).toBe(true);
+    expect(headlineFits(id, 0, 0.2)).toBe(false);
+  });
 });

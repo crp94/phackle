@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import type { EngineClient, ExtendInfo, InitInfo, RevealPayload } from '../../src/engine/protocol';
-import type { PathResult, Spec } from '../../src/engine/types';
+import type { AuditCheck, AuditResult, PathResult, Spec } from '../../src/engine/types';
 import { specKey } from '../../src/engine/specGrid';
-import { createGameStore, DEFAULT_SPEC, STORE_ERR } from '../../src/game/store';
+import { createGameStore, DEFAULT_SPEC, isSettled, STORE_ERR } from '../../src/game/store';
 import { countForks } from '../../src/game/forkLog';
-import { DEBOUNCE_MS, EPOCH, N_SCHEDULE } from '../../src/game/tuning';
+import { AUDIT_PICKS, DEBOUNCE_MS, EPOCH, N_SCHEDULE } from '../../src/game/tuning';
 
 // --- fixtures / helpers -----------------------------------------------------
 
@@ -43,12 +43,21 @@ function makeRevealPayload(overrides: Partial<RevealPayload> = {}): RevealPayloa
   };
 }
 
+function makeAudit(check: AuditCheck): AuditResult {
+  return check === 'shuffle'
+    ? { check, tried: 1, bestP: 0.02, adjustedP: 0.4 }
+    : check === 'siblings'
+      ? { check, rows: [] }
+      : { check, fits: [] };
+}
+
 function makeFakeClient(): EngineClient {
   return {
     init: vi.fn().mockResolvedValue({ scenarioIndex: 0, n: 200 } satisfies InitInfo),
     runSpec: vi.fn().mockResolvedValue(makeResult()),
     extend: vi.fn().mockResolvedValue({ n: 250 } satisfies ExtendInfo),
     reveal: vi.fn().mockResolvedValue(makeRevealPayload()),
+    audit: vi.fn().mockImplementation(async (check: AuditCheck) => makeAudit(check)),
     onCrash: vi.fn(),
   };
 }
@@ -250,7 +259,10 @@ describe('openData (§2.2/§2.3 briefing -> lab)', () => {
     expect(store.getState().screen).toBe('published');
     expect(() => store.getState().openData()).toThrow();
 
-    await store.getState().makeCall('real');
+    store.getState().openAudit();
+    expect(() => store.getState().openData()).toThrow();
+
+    await store.getState().makeCall(0.9);
     expect(store.getState().screen).toBe('reveal');
     expect(() => store.getState().openData()).toThrow();
 
@@ -259,14 +271,14 @@ describe('openData (§2.2/§2.3 briefing -> lab)', () => {
     expect(() => store.getState().openData()).toThrow();
   });
 
-  it('throws when called from "call" (post-abandon)', async () => {
+  it('throws when called from the audit (post-abandon)', async () => {
     const client = makeFakeClient();
     const store = createGameStore();
     await store.getState().boot(client, EPOCH, BOOT_OPTS);
     store.getState().openData();
     await store.getState().abandon();
 
-    expect(store.getState().screen).toBe('call');
+    expect(store.getState().screen).toBe('audit');
     expect(() => store.getState().openData()).toThrow();
   });
 });
@@ -638,8 +650,8 @@ describe('submit (§2.2 lab -> published)', () => {
 
 // --- abandon -----------------------------------------------------------
 
-describe('abandon (§2.2 lab -> call)', () => {
-  it('moves to call, clears published, and logs ABANDON, from anywhere in the lab', async () => {
+describe('abandon (§2.2 lab -> audit)', () => {
+  it('moves to the audit, clears published, and logs ABANDON, from anywhere in the lab', async () => {
     const client = makeFakeClient();
     const store = createGameStore();
     await store.getState().boot(client, EPOCH, BOOT_OPTS);
@@ -648,7 +660,7 @@ describe('abandon (§2.2 lab -> call)', () => {
     await store.getState().abandon();
 
     const s = store.getState();
-    expect(s.screen).toBe('call');
+    expect(s.screen).toBe('audit');
     expect(s.published).toBeNull();
     expect(s.log.at(-1)).toEqual({ t: 'ABANDON', at: expect.any(Number) });
   });
@@ -668,14 +680,14 @@ describe('abandon (§2.2 lab -> call)', () => {
 
 // --- makeCall ------------------------------------------------------------
 
-describe('makeCall (§2.2 published|call -> reveal)', () => {
+describe('makeCall (§2.2 audit -> reveal)', () => {
   it('throws before the lab has been exited (neither published nor abandoned)', async () => {
     const client = makeFakeClient();
     const store = createGameStore();
     await store.getState().boot(client, EPOCH, BOOT_OPTS);
     store.getState().openData();
 
-    await expect(store.getState().makeCall('real')).rejects.toThrow();
+    await expect(store.getState().makeCall(0.9)).rejects.toThrow();
     expect(store.getState().screen).toBe('lab');
   });
 
@@ -688,30 +700,62 @@ describe('makeCall (§2.2 published|call -> reveal)', () => {
     await store.getState().boot(client, EPOCH, BOOT_OPTS);
     store.getState().openData();
     await store.getState().submit();
+    await expect(store.getState().makeCall(0.9)).rejects.toThrow(STORE_ERR.cannotCall); // not from 'published'
+    store.getState().openAudit();
 
-    await store.getState().makeCall('real');
+    await store.getState().makeCall(0.9);
 
     const s = store.getState();
     expect(s.screen).toBe('reveal');
+    expect(s.confidence).toBe(0.9);
     expect(s.call).toBe('real');
     expect(s.reveal).toEqual(payload);
-    expect(s.log.at(-1)).toEqual({ t: 'CALL', verdict: 'real', at: expect.any(Number) });
+    expect(s.log.at(-1)).toEqual({ t: 'CALL', confidence: 0.9, at: expect.any(Number) });
     expect(client.reveal).toHaveBeenCalledWith(DEFAULT_SPEC, [DEFAULT_SPEC]);
   });
 
-  it('supports the abandon -> call -> reveal path (published is null when abandoned)', async () => {
+  it('supports the abandon -> audit -> reveal path (published is null when abandoned)', async () => {
     const client = makeFakeClient();
     const store = createGameStore();
     await store.getState().boot(client, EPOCH, BOOT_OPTS);
     store.getState().openData();
     await store.getState().abandon();
 
-    await store.getState().makeCall('noise');
+    await store.getState().makeCall(0.1);
 
     const s = store.getState();
     expect(s.screen).toBe('reveal');
     expect(s.call).toBe('noise');
     expect(client.reveal).toHaveBeenCalledWith(null, [DEFAULT_SPEC]);
+  });
+
+  it.each([-0.01, 1.01, Number.NaN])('refuses a confidence of %s', async (confidence) => {
+    const client = makeFakeClient();
+    const store = createGameStore();
+    await store.getState().boot(client, EPOCH, BOOT_OPTS);
+    store.getState().openData();
+    await store.getState().abandon();
+
+    await expect(store.getState().makeCall(confidence)).rejects.toThrow(STORE_ERR.cannotCall);
+    expect(client.reveal).not.toHaveBeenCalled();
+    expect(store.getState().screen).toBe('audit');
+  });
+
+  it.each([
+    [0, 'noise'],
+    [0.5, null],
+    [1, 'real'],
+  ] as const)('accepts %s and derives the call %s', async (confidence, call) => {
+    const store = createGameStore();
+    await store.getState().boot(makeFakeClient(), EPOCH, BOOT_OPTS);
+    store.getState().openData();
+    await store.getState().abandon();
+
+    await store.getState().makeCall(confidence);
+
+    expect(store.getState().confidence).toBe(confidence);
+    expect(store.getState().call).toBe(call);
+    expect(store.getState().screen).toBe('reveal');
   });
 });
 
@@ -724,7 +768,7 @@ describe('finishReveal (§2.2 reveal -> summary)', () => {
     await store.getState().boot(client, EPOCH, BOOT_OPTS);
     store.getState().openData();
     await store.getState().abandon();
-    await store.getState().makeCall('real');
+    await store.getState().makeCall(0.9);
 
     store.getState().finishReveal();
 
@@ -734,7 +778,7 @@ describe('finishReveal (§2.2 reveal -> summary)', () => {
 
 // --- full happy path (§2.2) ------------------------------------------------
 
-describe('full happy path: briefing -> lab -> published -> reveal -> summary', () => {
+describe('full happy path: briefing -> lab -> published -> audit -> reveal -> summary', () => {
   it('walks every screen in order with the expected side effects', async () => {
     const client = makeFakeClient();
     (client.runSpec as Mock).mockResolvedValueOnce(makeResult()).mockResolvedValueOnce(makeResult({ spec: specA, p: 0.01 }));
@@ -757,7 +801,13 @@ describe('full happy path: briefing -> lab -> published -> reveal -> summary', (
     await store.getState().submit();
     expect(store.getState().screen).toBe('published');
 
-    await store.getState().makeCall('real');
+    store.getState().openAudit();
+    expect(store.getState().screen).toBe('audit');
+
+    await store.getState().runCheck('adjust');
+    expect(store.getState().screen).toBe('audit');
+
+    await store.getState().makeCall(0.9);
     expect(store.getState().screen).toBe('reveal');
 
     store.getState().finishReveal();
@@ -813,7 +863,7 @@ describe('STORE_ERR (gr6-107) — every guard throws a named, exported constant'
     await expect(store.getState().peekAndExtend()).rejects.toThrow(STORE_ERR.maxN);
   });
 
-  it('every other guard throws its own constant too — one walk, nine identities', async () => {
+  it('every other guard throws its own constant too — one walk', async () => {
     const client = makeFakeClient();
     // Nothing publishable, so submit()'s rejection below is the guard's and
     // not an accident of the fixture's default p = 0.02.
@@ -828,6 +878,8 @@ describe('STORE_ERR (gr6-107) — every guard throws a named, exported constant'
     expect(() => store.getState().openData()).toThrow(STORE_ERR.openFromBriefing);
     expect(() => store.getState().chooseMode('prereg')).toThrow(STORE_ERR.chooseModeFromBriefing);
     await expect(store.getState().submit()).rejects.toThrow(STORE_ERR.cannotSubmit);
+    expect(() => store.getState().openAudit()).toThrow(STORE_ERR.openAuditFromPublished);
+    await expect(store.getState().runCheck('adjust')).rejects.toThrow(STORE_ERR.cannotCheck);
 
     await store.getState().abandon();
     await expect(store.getState().abandon()).rejects.toThrow(STORE_ERR.abandonFromLab);
@@ -852,6 +904,7 @@ describe('makeCall (gr6-042) — requestSeq + the in-flight conjunct its sibling
     await store.getState().boot(client, EPOCH, BOOT_OPTS);
     store.getState().openData();
     await store.getState().submit();
+    store.getState().openAudit();
     return { client, store };
   }
 
@@ -860,10 +913,10 @@ describe('makeCall (gr6-042) — requestSeq + the in-flight conjunct its sibling
     const reveal = deferred<RevealPayload>();
     (client.reveal as Mock).mockImplementationOnce(() => reveal.promise);
 
-    const first = store.getState().makeCall('real');
+    const first = store.getState().makeCall(0.9);
     expect(store.getState().pending).toBe(true);
 
-    await expect(store.getState().makeCall('noise')).rejects.toThrow(STORE_ERR.cannotCall);
+    await expect(store.getState().makeCall(0.1)).rejects.toThrow(STORE_ERR.cannotCall);
     expect(client.reveal).toHaveBeenCalledTimes(1); // never a second reveal RPC
 
     reveal.resolve(makeRevealPayload());
@@ -872,6 +925,7 @@ describe('makeCall (gr6-042) — requestSeq + the in-flight conjunct its sibling
     const s = store.getState();
     expect(s.log.filter((a) => a.t === 'CALL')).toHaveLength(1);
     expect(s.call).toBe('real');
+    expect(s.confidence).toBe(0.9);
     expect(s.pending).toBe(false);
   });
 
@@ -880,7 +934,7 @@ describe('makeCall (gr6-042) — requestSeq + the in-flight conjunct its sibling
     const reveal = deferred<RevealPayload>();
     (client.reveal as Mock).mockImplementationOnce(() => reveal.promise);
 
-    const call = store.getState().makeCall('real');
+    const call = store.getState().makeCall(0.9);
     await store.getState().boot(client, EPOCH, BOOT_OPTS); // a new puzzle day arrives mid-flight
     reveal.resolve(makeRevealPayload({ stamp: 'REPLICATED' }));
     await call;
@@ -896,14 +950,14 @@ describe('makeCall (gr6-042) — requestSeq + the in-flight conjunct its sibling
     const store = createGameStore();
     await store.getState().boot(client, EPOCH, BOOT_OPTS);
     store.getState().openData();
-    await expect(store.getState().makeCall('real')).rejects.toThrow(STORE_ERR.cannotCall);
+    await expect(store.getState().makeCall(0.9)).rejects.toThrow(STORE_ERR.cannotCall);
   });
 });
 
 // --- gr6-042 (lm-09): abandon leaves nothing pending ------------------------
 
 describe('abandon (gr6-042/lm-09) — clears `pending` in the same commit that leaves the lab', () => {
-  it('a pending runSpec left behind by the abandon does not strand the CALL screen', async () => {
+  it('a pending runSpec left behind by the abandon does not strand the audit', async () => {
     const client = makeFakeClient();
     (client.runSpec as Mock).mockResolvedValueOnce(makeResult()).mockImplementationOnce(() => new Promise(() => {}));
     const store = createGameStore();
@@ -916,10 +970,10 @@ describe('abandon (gr6-042/lm-09) — clears `pending` in the same commit that l
 
     await store.getState().abandon();
 
-    expect(store.getState().screen).toBe('call');
+    expect(store.getState().screen).toBe('audit');
     expect(store.getState().pending).toBe(false);
     // ...and the call it leads to is therefore actually dispatchable.
-    await store.getState().makeCall('noise');
+    await store.getState().makeCall(0.1);
     expect(store.getState().screen).toBe('reveal');
   });
 });
@@ -927,7 +981,7 @@ describe('abandon (gr6-042/lm-09) — clears `pending` in the same commit that l
 // --- gr6-043: a rejected RPC never strands `pending: true` -----------------
 
 describe('withEngineErrors (gr6-043) — every awaiting action surfaces its rejection and clears pending', () => {
-  it('makeCall: a rejected reveal clears pending, sets error, and stays on the call screen', async () => {
+  it('makeCall: a rejected reveal clears pending, sets error, and stays in the audit', async () => {
     const client = makeFakeClient();
     const store = createGameStore();
     await store.getState().boot(client, EPOCH, BOOT_OPTS);
@@ -935,12 +989,12 @@ describe('withEngineErrors (gr6-043) — every awaiting action surfaces its reje
     await store.getState().abandon();
     (client.reveal as Mock).mockRejectedValueOnce(new Error('engine worker crashed'));
 
-    await expect(store.getState().makeCall('noise')).resolves.toBeUndefined();
+    await expect(store.getState().makeCall(0.1)).resolves.toBeUndefined();
 
     const s = store.getState();
     expect(s.pending).toBe(false);
     expect(s.error).toBe('engine worker crashed');
-    expect(s.screen).toBe('call');
+    expect(s.screen).toBe('audit');
     expect(s.reveal).toBeNull();
   });
 
@@ -1031,11 +1085,11 @@ describe('makeCall (gr6-079) — the log append is atomic with the transition', 
     await store.getState().abandon();
     (client.reveal as Mock).mockRejectedValueOnce(new Error('boom'));
 
-    await store.getState().makeCall('noise');
+    await store.getState().makeCall(0.1);
     expect(store.getState().log.filter((a) => a.t === 'CALL')).toHaveLength(0);
     expect(store.getState().call).toBeNull();
 
-    await store.getState().makeCall('noise'); // the retry the player actually makes
+    await store.getState().makeCall(0.1); // the retry the player actually makes
     expect(store.getState().log.filter((a) => a.t === 'CALL')).toHaveLength(1);
     expect(store.getState().screen).toBe('reveal');
   });
@@ -1049,7 +1103,7 @@ describe('makeCall (gr6-079) — the log append is atomic with the transition', 
 
     const reveal = deferred<RevealPayload>();
     (client.reveal as Mock).mockImplementationOnce(() => reveal.promise);
-    const call = store.getState().makeCall('noise');
+    const call = store.getState().makeCall(0.1);
     // Mid-flight: nothing about the verdict is visible yet.
     expect(store.getState().call).toBeNull();
     expect(store.getState().log.filter((a) => a.t === 'CALL')).toHaveLength(0);
@@ -1074,7 +1128,7 @@ describe('forks === countForks(log) (gr6-108) — the invariant behind seven ind
     expect(s.forks, `forks drifted from the log after ${label}`).toBe(countForks(s.log));
   }
 
-  it('holds through boot -> openData -> changeSpec x2 -> peekAndExtend -> submit -> makeCall', async () => {
+  it('holds through boot -> openData -> changeSpec x2 -> peekAndExtend -> submit -> audit -> makeCall', async () => {
     const specC: Spec = { ...DEFAULT_SPEC, exclusion: 'z2' };
     const client = makeFakeClient();
     (client.runSpec as Mock)
@@ -1101,8 +1155,12 @@ describe('forks === countForks(log) (gr6-108) — the invariant behind seven ind
 
     await store.getState().submit();
     assertInvariant(store, 'submit');
+    store.getState().openAudit();
+    assertInvariant(store, 'openAudit');
+    await store.getState().runCheck('adjust');
+    assertInvariant(store, 'runCheck');
 
-    await store.getState().makeCall('real');
+    await store.getState().makeCall(0.9);
     assertInvariant(store, 'makeCall');
 
     store.getState().finishReveal();
@@ -1121,7 +1179,7 @@ describe('forks === countForks(log) (gr6-108) — the invariant behind seven ind
     assertInvariant(store, 'changeSpec');
     await store.getState().abandon();
     assertInvariant(store, 'abandon');
-    await store.getState().makeCall('noise');
+    await store.getState().makeCall(0.1);
     assertInvariant(store, 'makeCall after abandon');
     expect(store.getState().forks).toBe(1);
   });
@@ -1209,12 +1267,12 @@ describe('error clearing (w6-r-002) — a new attempt owns the error surface it 
     store.getState().openData();
     await store.getState().abandon();
     (client.reveal as Mock).mockRejectedValueOnce(new Error('first failure'));
-    await store.getState().makeCall('noise');
+    await store.getState().makeCall(0.1);
     expect(store.getState().error).toBe('first failure');
 
     const reveal = deferred<RevealPayload>();
     (client.reveal as Mock).mockImplementationOnce(() => reveal.promise);
-    const retry = store.getState().makeCall('noise');
+    const retry = store.getState().makeCall(0.1);
     expect(store.getState().error).toBeNull();
 
     reveal.resolve(makeRevealPayload());
@@ -1255,14 +1313,249 @@ describe('error clearing (w6-r-002) — a new attempt owns the error surface it 
 
 // --- w6-r-007: the last two STORE_ERR sites -------------------------------
 
-describe('STORE_ERR (w6-r-007) — every one of the fourteen throw sites, by constant', () => {
+describe('STORE_ERR (w6-r-007) — the remaining throw sites, by constant', () => {
   it('makeCall before boot throws STORE_ERR.notBooted (the client guard, ahead of the screen guard)', async () => {
     const store = createGameStore();
-    await expect(store.getState().makeCall('real')).rejects.toThrow(STORE_ERR.notBooted);
+    await expect(store.getState().makeCall(0.9)).rejects.toThrow(STORE_ERR.notBooted);
+  });
+
+  it('runCheck before boot throws STORE_ERR.notBooted', async () => {
+    const store = createGameStore();
+    await expect(store.getState().runCheck('adjust')).rejects.toThrow(STORE_ERR.notBooted);
   });
 
   it('preregCommit before boot throws STORE_ERR.notBooted', async () => {
     const store = createGameStore();
     await expect(store.getState().preregCommit(DEFAULT_SPEC)).rejects.toThrow(STORE_ERR.notBooted);
   });
+});
+
+// --- the audit -------------------------------------------------------------
+
+async function auditStore(client = makeFakeClient()) {
+  const store = createGameStore();
+  await store.getState().boot(client, EPOCH, BOOT_OPTS);
+  store.getState().openData();
+  await store.getState().submit(); // boot's result is significant
+  store.getState().openAudit();
+  return { client, store };
+}
+
+describe('openAudit', () => {
+  it('moves from published to the audit and logs nothing', async () => {
+    const store = createGameStore();
+    await store.getState().boot(makeFakeClient(), EPOCH, BOOT_OPTS);
+    store.getState().openData();
+    await store.getState().submit();
+    const log = store.getState().log;
+
+    store.getState().openAudit();
+
+    expect(store.getState().screen).toBe('audit');
+    expect(store.getState().published).toEqual(DEFAULT_SPEC);
+    expect(store.getState().log).toEqual(log);
+  });
+
+  it('is refused anywhere else', async () => {
+    const store = createGameStore();
+    await store.getState().boot(makeFakeClient(), EPOCH, BOOT_OPTS);
+    expect(() => store.getState().openAudit()).toThrow(STORE_ERR.openAuditFromPublished);
+    store.getState().openData();
+    expect(() => store.getState().openAudit()).toThrow(STORE_ERR.openAuditFromPublished);
+    await store.getState().abandon();
+    expect(() => store.getState().openAudit()).toThrow(STORE_ERR.openAuditFromPublished);
+  });
+});
+
+describe('runCheck', () => {
+  it('sends the published spec, the last spec shown and those explored, then records the result', async () => {
+    const { client, store } = await auditStore();
+
+    await store.getState().runCheck('replicate');
+
+    expect(client.audit).toHaveBeenCalledWith('replicate', DEFAULT_SPEC, DEFAULT_SPEC, [DEFAULT_SPEC]);
+    const s = store.getState();
+    expect(s.audits).toEqual([makeAudit('replicate')]);
+    expect(s.log.at(-1)).toEqual({ t: 'AUDIT', check: 'replicate', at: expect.any(Number) });
+    expect(s.pending).toBe(false);
+    expect(s.screen).toBe('audit');
+  });
+
+  it('after abandoning, audits the analysis last on screen, not an unsettled change', async () => {
+    const client = makeFakeClient();
+    (client.runSpec as Mock).mockResolvedValueOnce(makeResult()).mockResolvedValueOnce(makeResult({ spec: specA }));
+    const store = createGameStore();
+    await store.getState().boot(client, EPOCH, BOOT_OPTS);
+    store.getState().openData();
+    store.getState().changeSpec(specA);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    store.getState().changeSpec(specB);
+    await store.getState().abandon();
+
+    await store.getState().runCheck('adjust');
+
+    expect(client.audit).toHaveBeenCalledWith('adjust', null, specA, [DEFAULT_SPEC, specA]);
+  });
+
+  it(`allows ${AUDIT_PICKS} checks and no more`, async () => {
+    const { client, store } = await auditStore();
+    expect(AUDIT_PICKS).toBe(2);
+    await store.getState().runCheck('replicate');
+    await store.getState().runCheck('adjust');
+
+    await expect(store.getState().runCheck('fresh')).rejects.toThrow(STORE_ERR.cannotCheck);
+
+    expect(client.audit).toHaveBeenCalledTimes(2);
+    expect(store.getState().audits.map((a) => a.check)).toEqual(['replicate', 'adjust']);
+  });
+
+  it('refuses the same check twice', async () => {
+    const { client, store } = await auditStore();
+    await store.getState().runCheck('shuffle');
+
+    await expect(store.getState().runCheck('shuffle')).rejects.toThrow(STORE_ERR.cannotCheck);
+
+    expect(client.audit).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a second check, and the call, while one is in flight', async () => {
+    const { client, store } = await auditStore();
+    const audit = deferred<AuditResult>();
+    (client.audit as Mock).mockImplementationOnce(() => audit.promise);
+    const first = store.getState().runCheck('replicate');
+    expect(store.getState().pending).toBe(true);
+
+    await expect(store.getState().runCheck('adjust')).rejects.toThrow(STORE_ERR.cannotCheck);
+    await expect(store.getState().makeCall(0.9)).rejects.toThrow(STORE_ERR.cannotCall);
+
+    audit.resolve(makeAudit('replicate'));
+    await first;
+    expect(client.audit).toHaveBeenCalledTimes(1);
+    expect(store.getState().audits).toHaveLength(1);
+  });
+
+  it('drops a result that resolves after a fresh boot', async () => {
+    const { client, store } = await auditStore();
+    const audit = deferred<AuditResult>();
+    (client.audit as Mock).mockImplementationOnce(() => audit.promise);
+    const stale = store.getState().runCheck('replicate');
+    await store.getState().boot(client, EPOCH, BOOT_OPTS);
+
+    audit.resolve(makeAudit('replicate'));
+    await stale;
+
+    const s = store.getState();
+    expect(s.audits).toEqual([]);
+    expect(s.log.filter((a) => a.t === 'AUDIT')).toEqual([]);
+    expect(s.screen).toBe('briefing');
+  });
+
+  it('a rejection clears pending, records nothing and leaves the pick to retry', async () => {
+    const { client, store } = await auditStore();
+    (client.audit as Mock).mockRejectedValueOnce(new Error('audit blew up'));
+
+    await expect(store.getState().runCheck('fresh')).resolves.toBeUndefined();
+
+    let s = store.getState();
+    expect(s.pending).toBe(false);
+    expect(s.error).toBe('audit blew up');
+    expect(s.audits).toEqual([]);
+    expect(s.log.filter((a) => a.t === 'AUDIT')).toEqual([]);
+
+    await store.getState().runCheck('fresh');
+    s = store.getState();
+    expect(s.error).toBeNull();
+    expect(s.audits).toEqual([makeAudit('fresh')]);
+  });
+});
+
+// --- publish / collect wait for the newest spec ------------------------------
+
+describe('unsettled spec', () => {
+  async function changedStore() {
+    const client = makeFakeClient(); // boot's result: significant and valid
+    const store = createGameStore();
+    await store.getState().boot(client, EPOCH, BOOT_OPTS);
+    store.getState().openData();
+    store.getState().changeSpec(specA);
+    return { client, store };
+  }
+
+  it('isSettled compares the result with the controls', () => {
+    expect(isSettled({ spec: DEFAULT_SPEC, result: makeResult() })).toBe(true);
+    expect(isSettled({ spec: specA, result: makeResult() })).toBe(false);
+    expect(isSettled({ spec: DEFAULT_SPEC, result: null })).toBe(false);
+  });
+
+  it('refuses submit during the debounce', async () => {
+    const { store } = await changedStore();
+    expect(store.getState().pending).toBe(false);
+
+    await expect(store.getState().submit()).rejects.toThrow(STORE_ERR.cannotSubmit);
+    expect(store.getState().screen).toBe('lab');
+    expect(store.getState().published).toBeNull();
+  });
+
+  it('refuses to collect more during the debounce', async () => {
+    const { client, store } = await changedStore();
+
+    await expect(store.getState().peekAndExtend()).rejects.toThrow(STORE_ERR.noResult);
+    expect(client.extend).not.toHaveBeenCalled();
+  });
+
+  it('refuses both after the newest spec failed to run', async () => {
+    const { client, store } = await changedStore();
+    (client.runSpec as Mock).mockRejectedValueOnce(new Error('boom'));
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(store.getState().pending).toBe(false);
+
+    await expect(store.getState().submit()).rejects.toThrow(STORE_ERR.cannotSubmit);
+    await expect(store.getState().peekAndExtend()).rejects.toThrow(STORE_ERR.noResult);
+  });
+});
+
+describe('boot — a past day (archive)', () => {
+  it('is uncounted like practice but keeps the date seed', async () => {
+    const client = makeFakeClient();
+    const store = createGameStore();
+
+    await store.getState().boot(client, EPOCH, { practice: false, archive: true, mode: 'hack', scenarioCount: 1792 });
+
+    expect(store.getState().archive).toBe(true);
+    expect(store.getState().practice).toBe(true);
+    expect(store.getState().puzzleNumber).toBe(1);
+    expect(client.init).toHaveBeenCalledWith(EPOCH, 1792, undefined);
+  });
+
+  it('keeps the date seed even if practice is also asked for, and the next boot resets the flag', async () => {
+    const client = makeFakeClient();
+    const store = createGameStore();
+    await store.getState().boot(client, EPOCH, { practice: true, archive: true, mode: 'hack', scenarioCount: 1792 });
+    expect(client.init).toHaveBeenLastCalledWith(EPOCH, 1792, undefined);
+
+    await store.getState().boot(client, EPOCH, BOOT_OPTS);
+    expect(store.getState().archive).toBe(false);
+    expect(store.getState().practice).toBe(false);
+  });
+});
+
+it('refuses to publish the old p-value after a failed run on a larger sample', async () => {
+  const runSpec = vi
+    .fn()
+    .mockResolvedValueOnce({ spec: DEFAULT_SPEC, n: 200, beta: 1, se: 0.1, t: 3, p: 0.01, ci: [0, 1], excludedCount: 0, valid: true })
+    .mockRejectedValueOnce(new Error('crash'));
+  const client = {
+    init: vi.fn().mockResolvedValue({ scenarioIndex: 0, n: 200 }),
+    runSpec,
+    extend: vi.fn().mockResolvedValue({ n: 250 }),
+    audit: vi.fn(),
+    reveal: vi.fn(),
+    onCrash: vi.fn(),
+  } as unknown as EngineClient;
+  const store = createGameStore();
+  await store.getState().boot(client, '2026-08-10', { practice: false, mode: 'hack', scenarioCount: 20 });
+  store.getState().openData();
+  await store.getState().peekAndExtend().catch(() => {});
+  expect(store.getState().n).toBe(250);
+  await expect(store.getState().submit()).rejects.toThrow(STORE_ERR.cannotSubmit);
 });

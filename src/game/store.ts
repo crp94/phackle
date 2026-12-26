@@ -5,18 +5,21 @@
 import { createStore } from 'zustand/vanilla';
 import { useStore } from 'zustand/react';
 import type { EngineClient, RevealPayload } from '../engine/protocol';
-import type { PathResult, PlayerAction, Spec, WindowN } from '../engine/types';
+import type { AuditCheck, AuditResult, PathResult, PlayerAction, Spec, WindowN } from '../engine/types';
 import { specKey } from '../engine/specGrid';
 import { countForks, distinctExplored } from './forkLog';
 import { honestStampFor } from './verdict';
 import { practiceSeed, puzzleNumber } from './daily';
-import { DEBOUNCE_MS, N_SCHEDULE } from './tuning';
+import { AUDIT_PICKS, DEBOUNCE_MS, N_SCHEDULE } from './tuning';
+import { persistAndComputeSummary, type ComputedSummary } from './dayComplete';
+import type { CopyKey } from '../content/en/copy';
+import { callFromConfidence } from './scoring';
 
 // T18 addition (additive, not contradicting the brief's original six):
 // 'prereg' is Prereg Mode's own screen — the preregistration form (§7.3).
 // Reached from 'briefing' via chooseMode('prereg') instead of openData()'s
 // 'lab'; see chooseMode/preregCommit below and src/ui/screens/Prereg.tsx.
-export type Screen = 'briefing' | 'lab' | 'published' | 'call' | 'reveal' | 'summary' | 'prereg';
+export type Screen = 'briefing' | 'lab' | 'published' | 'audit' | 'reveal' | 'summary' | 'prereg';
 
 /** The free, un-hacked starting point (master spec §2.4 defaults). */
 export const DEFAULT_SPEC: Spec = {
@@ -54,7 +57,9 @@ export const STORE_ERR = {
   submitFromLab: 'can only submit from the lab',
   cannotSubmit: 'cannot submit: no settled, valid, significant result',
   abandonFromLab: 'can only abandon from the lab',
-  cannotCall: 'cannot call: nothing published or abandoned yet, or a reveal is already in flight',
+  openAuditFromPublished: 'can only open the audit from the published page',
+  cannotCheck: 'cannot run this check: not in the audit, already run, or no picks left',
+  cannotCall: 'cannot call: not in the audit, or a request is already in flight',
   chooseModeFromBriefing: 'can only choose a mode from the briefing',
   cannotPrereg: 'can only commit a preregistration once, from the prereg screen, in prereg mode',
 } as const;
@@ -81,7 +86,9 @@ export interface ResultLogEntry {
 export interface GameStore {
   screen: Screen;
   mode: 'hack' | 'prereg';
+  /** Not counted: a random practice puzzle, or a past day (`archive`). */
   practice: boolean;
+  archive: boolean;
   puzzleNumber: number;
   /** The ISO date `boot()` was called with — the puzzle's OWN day. Empty
    * string until boot() completes. Distinct, deliberately, from whatever
@@ -119,6 +126,12 @@ export interface GameStore {
   resultLog: ResultLogEntry[];
   published: Spec | null;
   call: 'real' | 'noise' | null;
+  /** The Audit: checks run so far, and the stated probability (0..1) that
+   * the claim is real. `call` is derived from it (null at exactly 0.5). */
+  audits: AuditResult[];
+  confidence: number | null;
+  /** The finished day, once recorded. See recordDay. */
+  summary: ComputedSummary | null;
   reveal: RevealPayload | null;
   error: string | null;
   /** T18: the committed spec's OWN N=400 PathResult, set exactly once, by
@@ -141,7 +154,7 @@ export interface GameStore {
   boot(
     client: EngineClient,
     iso: string,
-    opts: { practice: boolean; mode: 'hack' | 'prereg'; scenarioCount: number },
+    opts: { practice: boolean; archive?: boolean; mode: 'hack' | 'prereg'; scenarioCount: number },
   ): Promise<void>;
   /** The briefing's "Open the data" CTA (§2.3): pure navigation from
    * 'briefing' to 'lab' — no log entry, no fork implications. Guarded to
@@ -160,7 +173,9 @@ export interface GameStore {
   /** "Report a null result" — from the lab, any time. */
   abandon(): Promise<void>;
   /** The call modal's verdict — valid once published or abandoned. */
-  makeCall(v: 'real' | 'noise'): Promise<void>;
+  openAudit(): void;
+  runCheck(check: AuditCheck): Promise<void>;
+  makeCall(confidence: number): Promise<void>;
   finishReveal(): void;
   /** T18: the briefing's mode chooser (§2.2 "prereg unlocked: choose mode
    * first"), visible once a day has been completed and today's own mode is
@@ -189,6 +204,9 @@ export interface GameStore {
    * 'reveal'. No CALL screen is ever visited in this path (§2.8: the prereg
    * score rows replace the call entirely). */
   preregCommit(spec: Spec): Promise<void>;
+  /** Scores and saves the finished day, once. Called when the reveal is shown,
+   * so that closing the tab there cannot lose the day. */
+  recordDay(copy: Record<CopyKey, string>): void;
 }
 
 function initialState(): Omit<
@@ -203,11 +221,15 @@ function initialState(): Omit<
   | 'finishReveal'
   | 'chooseMode'
   | 'preregCommit'
+  | 'openAudit'
+  | 'runCheck'
+  | 'recordDay'
 > {
   return {
     screen: 'briefing',
     mode: 'hack',
     practice: false,
+    archive: false,
     puzzleNumber: 0,
     iso: '',
     booted: false,
@@ -221,6 +243,9 @@ function initialState(): Omit<
     resultLog: [],
     published: null,
     call: null,
+    audits: [],
+    confidence: null,
+    summary: null,
     reveal: null,
     error: null,
     preregResult: null,
@@ -301,10 +326,11 @@ export function createGameStore() {
       // same test (gr6-043 folded the two increments this used to take into
       // one, which is what lets withEngineErrors below judge staleness).
       const myReq = ++requestSeq;
-      set({ ...initialState(), mode: opts.mode, practice: opts.practice });
+      const archive = opts.archive === true;
+      set({ ...initialState(), mode: opts.mode, practice: opts.practice || archive, archive });
       c.onCrash(() => set({ error: 'engine crashed' }));
       await withEngineErrors(myReq, async () => {
-        const seed = opts.practice ? practiceSeed() : undefined;
+        const seed = opts.practice && !archive ? practiceSeed() : undefined;
         const info = await c.init(iso, opts.scenarioCount, seed);
         if (myReq !== requestSeq) return; // superseded by a newer boot — discard
         // `booted: true` lands in this SAME set() call, deliberately — see
@@ -353,7 +379,7 @@ export function createGameStore() {
       if (!c) throw new Error(STORE_ERR.notBooted);
       const s = get();
       if (s.screen !== 'lab') throw new Error(STORE_ERR.peekFromLab);
-      if (s.pending || !s.result) throw new Error(STORE_ERR.noResult);
+      if (s.pending || !s.result || !isSettled(s)) throw new Error(STORE_ERR.noResult);
       if (s.n === MAX_N) throw new Error(STORE_ERR.maxN);
 
       clearDebounce();
@@ -378,7 +404,7 @@ export function createGameStore() {
     async submit() {
       const s = get();
       if (s.screen !== 'lab') throw new Error(STORE_ERR.submitFromLab);
-      if (!(s.result && s.result.valid && s.result.p < 0.05 && !s.pending)) {
+      if (!(s.result && s.result.valid && s.result.p < 0.05 && !s.pending && s.error === null && isSettled(s))) {
         throw new Error(STORE_ERR.cannotSubmit);
       }
       clearDebounce();
@@ -406,54 +432,93 @@ export function createGameStore() {
         // makeCall's own in-flight conjunct (below) would then reject the
         // very call this screen exists to collect. Submit has no such line
         // because its own guard already refuses to fire while pending.
-        return { log, forks: countForks(log), published: null, pending: false, screen: 'call' as Screen };
+        return { log, forks: countForks(log), published: null, pending: false, screen: 'audit' as Screen };
       });
     },
 
-    async makeCall(v) {
+    openAudit() {
+      if (get().screen !== 'published') throw new Error(STORE_ERR.openAuditFromPublished);
+      set({ screen: 'audit' });
+    },
+
+    async runCheck(check) {
       const c = client;
       if (!c) throw new Error(STORE_ERR.notBooted);
       const s = get();
-      // gr6-042: the sibling shape, which this action alone was missing. The
-      // `|| s.pending` conjunct is preregCommit's own reentrancy guard, here
-      // for the same reason: `screen` does not flip to 'reveal' until the
-      // whole async sequence finishes, so a second dispatch while the first
-      // is still in flight would otherwise sail past a bare screen check.
-      // REACHABLE, not theoretical — Call.tsx's double-tap guard is a ref on
-      // a component Published.tsx unmounts on Escape, so "It's real" ->
-      // Escape -> "Face the truth" gave a fresh ref, a second CALL entry and
-      // a second (very expensive) reveal RPC, all on a screen still reading
-      // 'published'.
-      if ((s.screen !== 'published' && s.screen !== 'call') || s.pending) {
+      if (
+        s.screen !== 'audit' ||
+        s.pending ||
+        s.audits.length >= AUDIT_PICKS ||
+        s.audits.some((a) => a.check === check)
+      ) {
+        throw new Error(STORE_ERR.cannotCheck);
+      }
+      const myReq = ++requestSeq;
+      set({ pending: true, error: null });
+      await withEngineErrors(myReq, async () => {
+        // The analysis last ON SCREEN, not `spec`: a change that never settled
+        // was never seen, so it is not what the player reported on.
+        const last = s.result?.spec ?? DEFAULT_SPEC;
+        const audit = await c.audit(check, s.published, last, distinctExplored(s.log));
+        if (myReq !== requestSeq) return;
+        const at = Date.now();
+        set((st) => ({
+          audits: [...st.audits, audit],
+          log: [...st.log, { t: 'AUDIT', check, at }],
+          pending: false,
+        }));
+      });
+    },
+
+    async makeCall(confidence) {
+      const c = client;
+      if (!c) throw new Error(STORE_ERR.notBooted);
+      const s = get();
+      // `|| s.pending`: `screen` only flips to 'reveal' once the reveal lands,
+      // so a second press while the first is in flight must be refused here.
+      if (s.screen !== 'audit' || s.pending || !(confidence >= 0 && confidence <= 1)) {
         throw new Error(STORE_ERR.cannotCall);
       }
       const myReq = ++requestSeq;
-      // CALL entries contribute nothing to distinctExplored (it reads
-      // VIEW_SPEC only), so computing this from the pre-append log is exactly
-      // what the post-append read used to produce.
       const explored = distinctExplored(s.log);
-      const published = s.published;
       set({ pending: true, error: null }); // w6-r-002 — see withEngineErrors
       await withEngineErrors(myReq, async () => {
-        const payload = await c.reveal(published, explored);
+        const payload = await c.reveal(s.published, explored);
         if (myReq !== requestSeq) return;
         const at = Date.now();
-        set((st) => {
-          // gr6-079: the CALL append lands in the SAME set() as `reveal` and
-          // `screen`, so the action is atomic. Appending it BEFORE the await
-          // meant a failed reveal left the verdict recorded on a screen that
-          // never advanced, and every retry stacked another CALL entry onto
-          // the log.
-          const log: PlayerAction[] = [...st.log, { t: 'CALL', verdict: v, at }];
-          return {
-            log,
-            forks: countForks(log),
-            call: v,
-            reveal: payload,
-            pending: false,
-            screen: 'reveal' as Screen,
-          };
-        });
+        // One set(): a failed reveal leaves no CALL entry behind, so a retry
+        // cannot stack a second one (gr6-079).
+        set((st) => ({
+          log: [...st.log, { t: 'CALL', confidence, at }],
+          confidence,
+          call: callFromConfidence(confidence),
+          reveal: payload,
+          pending: false,
+          screen: 'reveal' as Screen,
+        }));
+      });
+    },
+
+    recordDay(copy) {
+      const s = get();
+      if (s.summary !== null || s.reveal === null) return;
+      set({
+        summary: persistAndComputeSummary({
+          mode: s.mode,
+          practice: s.practice,
+          archive: s.archive,
+          puzzleNumber: s.puzzleNumber,
+          forks: s.forks,
+          published: s.published !== null,
+          confidence: s.confidence,
+          dayType: s.reveal.dayType,
+          stamp: s.reveal.stamp,
+          log: s.log,
+          copy,
+          puzzleIso: s.iso,
+          resultLog: s.resultLog,
+          preregResult: s.preregResult,
+        }),
       });
     },
 
@@ -627,6 +692,13 @@ export const gameStore = createGameStore();
  * one. It belongs next to the store it selects from. The SEAM itself stays
  * exactly as it was: this is a type move, not a wiring change.
  */
+/** True when the numbers on screen belong to the controls on screen. False for
+ * the DEBOUNCE_MS after a change, when `result` still describes the previous
+ * analysis: publishing or collecting then would act on a p nobody computed. */
+export function isSettled(s: Pick<GameStore, 'spec' | 'result'>): boolean {
+  return s.result !== null && specKey(s.result.spec) === specKey(s.spec);
+}
+
 export type UseGameStore = <T>(selector: (state: GameStore) => T) => T;
 
 export function useGameStore<T>(selector: (state: GameStore) => T): T {

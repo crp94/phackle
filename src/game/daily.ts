@@ -108,6 +108,13 @@ export function msToNextLocalMidnight(now: Date = new Date()): number {
 
 /** Non-daily entropy for practice mode: unlike the real daily puzzle, practice
  * play is intentionally fresh every time, not derived from the date. */
+/** The calendar day before `iso`, in the same UTC arithmetic as daysBetween. */
+export function previousIsoDate(iso: string): string {
+  const d = new Date(iso);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
 export function practiceSeed(): number {
   // Practice mode is the one sanctioned non-deterministic path: it deliberately
   // does NOT reuse the day's seed, so repeated practice runs don't all replay

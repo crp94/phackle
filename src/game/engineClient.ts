@@ -5,7 +5,7 @@
 // so the day's sealed truth (§5.4) never has a code path onto the main
 // thread before the reveal.
 import type { EngineClient, ExtendInfo, InitInfo, Req, Res, RevealPayload } from '../engine/protocol';
-import type { PathResult, Spec } from '../engine/types';
+import type { AuditCheck, AuditResult, PathResult, Spec } from '../engine/types';
 
 export type { EngineClient } from '../engine/protocol';
 
@@ -15,7 +15,7 @@ export type { EngineClient } from '../engine/protocol';
 const TIMEOUT_MS = 10_000;
 
 interface PendingEntry {
-  resolve: (data: InitInfo | PathResult | ExtendInfo | RevealPayload) => void;
+  resolve: (data: InitInfo | PathResult | ExtendInfo | RevealPayload | AuditResult) => void;
   reject: (err: Error) => void;
   timeoutHandle: ReturnType<typeof setTimeout>;
 }
@@ -66,7 +66,7 @@ export function createEngineClient(makeWorker?: () => Worker): EngineClient & { 
     for (const cb of crashCallbacks) cb();
   });
 
-  function dispatch<T extends InitInfo | PathResult | ExtendInfo | RevealPayload>(req: Req): Promise<T> {
+  function dispatch<T extends InitInfo | PathResult | ExtendInfo | RevealPayload | AuditResult>(req: Req): Promise<T> {
     const { id } = req;
     return new Promise<T>((resolve, reject) => {
       const timeoutHandle = setTimeout(() => {
@@ -87,6 +87,9 @@ export function createEngineClient(makeWorker?: () => Worker): EngineClient & { 
     },
     extend() {
       return dispatch<ExtendInfo>({ id: nextId++, op: 'extend' });
+    },
+    audit(check: AuditCheck, published: Spec | null, last: Spec, explored: Spec[]) {
+      return dispatch<AuditResult>({ id: nextId++, op: 'audit', check, published, last, explored });
     },
     reveal(published: Spec | null, explored: Spec[]) {
       return dispatch<RevealPayload>({ id: nextId++, op: 'reveal', published, explored });

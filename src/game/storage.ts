@@ -10,6 +10,7 @@
 //      always present" shape as (1).
 import type { AchievementId } from '../content/types';
 import type { DayRecord, Locale } from '../engine/types';
+import { previousIsoDate } from './daily';
 import { SCORING } from './tuning';
 import { isPublishedStamp } from './verdict';
 
@@ -411,19 +412,6 @@ function incrementHistogram(hist: number[], forks: number): number[] {
 
 // --- streaks -----------------------------------------------------------------
 
-/** Bare ISO-string arithmetic: `iso` is parsed as UTC midnight (bare
- * `YYYY-MM-DD` per ECMA-262), stepped back exactly one calendar day in UTC,
- * and re-formatted — immune to DST (UTC has none) and to the local
- * timezone. This is calendar math on an already-known date string, distinct
- * from daily.ts's localIsoDate (which reads the real wall clock in the
- * player's OWN local timezone to decide "what date is today"). */
-function previousIsoDate(iso: string): string {
-  const d = new Date(iso);
-  d.setUTCDate(d.getUTCDate() - 1);
-  const pad2 = (n: number) => (n < 10 ? `0${n}` : `${n}`);
-  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
-}
-
 function playedOn(history: ModeHistory, iso: string): boolean {
   const day = history[iso];
   return day !== undefined && (day.hack !== undefined || day.prereg !== undefined);
@@ -458,6 +446,13 @@ export function streakAfter(history: ModeHistory, iso: string): { streak: number
   }
 
   return { streak, maxStreak: Math.max(longest, streak) };
+}
+
+/** The streak to SHOW on `today`: a run that reached yesterday is still alive
+ * until today ends; anything older is over, whatever `stats.streak` says (that
+ * number is only written when a day is saved). */
+export function currentStreak(history: ModeHistory, today: string): number {
+  return streakAfter(history, playedOn(history, today) ? today : previousIsoDate(today)).streak;
 }
 
 // --- saveDay -------------------------------------------------------------
