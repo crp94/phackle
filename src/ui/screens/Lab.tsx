@@ -57,6 +57,7 @@ export function Lab() {
   // state written before the field existed. Declared above the `scenario`
   // early return: hooks may not sit behind a conditional.
   const resultLog = useGameStore((s) => s.resultLog);
+  const error = useGameStore((s) => s.error);
   const seen = useMemo(
     () => (result ? [...resultLog, { key: specKey(result.spec), p: result.p, valid: result.valid }] : resultLog),
     [resultLog, result]
@@ -80,7 +81,7 @@ export function Lab() {
   // `settled`: the number on screen belongs to the controls on screen. False
   // for the debounce window after a change, when neither action may fire.
   const settled = isSettled({ spec, result });
-  const canSubmit = !!result && result.valid && result.p < 0.05 && !pending && settled;
+  const canSubmit = !!result && result.valid && result.p < 0.05 && !pending && settled && error === null;
   const atMaxN = N_SCHEDULE.indexOf(n) === N_SCHEDULE.length - 1;
   const canCollectMore = !atMaxN && !pending && !!result && settled;
 

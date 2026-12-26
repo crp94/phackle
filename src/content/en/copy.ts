@@ -569,6 +569,7 @@ export type CopyKey =
   | 'audit.shuffle'
   | 'audit.shuffleSub'
   | 'audit.shuffleResult'
+  | 'audit.shuffleResultPublished'
   | 'audit.shuffleRead'
   | 'audit.fit'
   | 'audit.askPublished'
@@ -1683,6 +1684,7 @@ export const copy: Record<CopyKey, string> = {
   'audit.shuffle': 'Shuffle the groups',
   'audit.shuffleSub': 'Assign people to groups at random {n} times and repeat your whole search each time.',
   'audit.shuffleResult': 'Your best result: {p}. With shuffled groups, the same search ({tried} analyses) does at least as well about {pct}% of the time.',
+  'audit.shuffleResultPublished': 'Your published result: {p}. With shuffled groups, the same search ({tried} analyses) does at least as well about {pct}% of the time.',
   'audit.shuffleRead': 'A high figure means that searching is enough to explain your result. It does not count extra batches of data, and it cannot see confounding.',
   'audit.fit': '{outcome}: {beta} {unit} (95% CI {lo} to {hi}), {p}, n = {n}',
   'audit.askPublished': 'How likely is it that your finding is real?',

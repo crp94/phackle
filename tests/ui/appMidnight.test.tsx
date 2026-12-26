@@ -331,6 +331,20 @@ describe('the mid-play midnight notice (errors.newDay)', () => {
     expect(client.init).toHaveBeenCalledTimes(1);
   });
 
+  it('starts the new day as a real one, even when the address says ?practice=1', async () => {
+    window.history.replaceState(null, '', '/?practice=1');
+    try {
+      const { bootedIso } = await bootShell();
+      act(() => gameStore.setState({ practice: false, screen: 'briefing' }));
+      mocks.today.value = tomorrowOf(bootedIso);
+      await returnToTab();
+      await waitFor(() => expect(gameStore.getState().iso).toBe(tomorrowOf(bootedIso)));
+      expect(gameStore.getState().practice).toBe(false);
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
   it('speaks the active locale', async () => {
     const { bootedIso } = await bootShell();
     act(() => {

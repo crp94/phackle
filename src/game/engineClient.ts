@@ -13,6 +13,9 @@ export type { EngineClient } from '../engine/protocol';
  * rejects with a descriptive timeout Error rather than hanging forever
  * (e.g. a worker wedged mid-computation, or a message lost to a bug). */
 const TIMEOUT_MS = 10_000;
+/** The shuffle check refits every analysis tried, 199 times over: seconds of
+ * honest work on a slow phone after a long search. */
+const AUDIT_TIMEOUT_MS = 60_000;
 
 interface PendingEntry {
   resolve: (data: InitInfo | PathResult | ExtendInfo | RevealPayload | AuditResult) => void;
@@ -68,11 +71,12 @@ export function createEngineClient(makeWorker?: () => Worker): EngineClient & { 
 
   function dispatch<T extends InitInfo | PathResult | ExtendInfo | RevealPayload | AuditResult>(req: Req): Promise<T> {
     const { id } = req;
+    const timeoutMs = req.op === 'audit' ? AUDIT_TIMEOUT_MS : TIMEOUT_MS;
     return new Promise<T>((resolve, reject) => {
       const timeoutHandle = setTimeout(() => {
         pending.delete(id);
-        reject(new Error(`Engine request timed out after ${TIMEOUT_MS}ms (op: ${req.op}, id: ${id})`));
-      }, TIMEOUT_MS);
+        reject(new Error(`Engine request timed out after ${timeoutMs}ms (op: ${req.op}, id: ${id})`));
+      }, timeoutMs);
       pending.set(id, { resolve: resolve as PendingEntry['resolve'], reject, timeoutHandle });
       worker.postMessage(req);
     });
@@ -93,6 +97,12 @@ export function createEngineClient(makeWorker?: () => Worker): EngineClient & { 
     },
     reveal(published: Spec | null, explored: Spec[]) {
       return dispatch<RevealPayload>({ id: nextId++, op: 'reveal', published, explored });
+    },
+    dispose() {
+      crashCallbacks.length = 0;
+      for (const entry of pending.values()) clearTimeout(entry.timeoutHandle);
+      pending.clear();
+      worker.terminate();
     },
     onCrash(cb: () => void) {
       crashCallbacks.push(cb);

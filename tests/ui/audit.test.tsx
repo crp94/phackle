@@ -222,6 +222,7 @@ describe('the checks', () => {
         );
       } else if (result.check === 'shuffle') {
         expect(lines).toHaveLength(1);
+        expect(lines[0].startsWith(live().published ? 'Your published result' : 'Your best result')).toBe(true);
         expect(lines[0]).toContain(`(${result.tried} analyses)`);
         expect(lines[0]).toContain(`about ${Math.max(1, Math.round(result.adjustedP * 100))}% of the time`);
         expect(lines[0]).toContain(result.bestP < 0.001 ? copy['lab.pBelow'] : result.bestP.toFixed(3));

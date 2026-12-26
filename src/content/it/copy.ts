@@ -707,6 +707,7 @@ export const copy: Record<CopyKey, string> = {
   'audit.shuffle': 'Rimescola i gruppi',
   'audit.shuffleSub': 'Assegna le persone ai gruppi a caso {n} volte e ripeti ogni volta tutta la tua ricerca.',
   'audit.shuffleResult': 'Il tuo risultato migliore: {p}. Con i gruppi rimescolati, la stessa ricerca ({tried} analisi) fa almeno altrettanto bene circa il {pct}% delle volte.',
+  'audit.shuffleResultPublished': 'Il risultato che hai pubblicato: {p}. Con i gruppi rimescolati, la stessa ricerca ({tried} analisi) fa almeno altrettanto bene circa il {pct}% delle volte.',
   'audit.shuffleRead': 'Un valore alto vuol dire che la ricerca basta a spiegare il tuo risultato. Non conta le raccolte di dati aggiuntive e non vede il confondimento.',
   'audit.fit': '{outcome}: {beta} {unit} (IC 95% da {lo} a {hi}), {p}, n = {n}',
   'audit.askPublished': 'Quanto è probabile che la tua scoperta sia reale?',

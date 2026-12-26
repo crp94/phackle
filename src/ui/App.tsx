@@ -313,7 +313,8 @@ export default function App({ puzzleNumber, children }: AppProps) {
       if (!client || !content) return;
       setNewDayPending(false);
       void boot(client, localIsoDate(), {
-        practice: isPractice(window.location.search),
+        // Not the URL's ?practice=1: a practice round never gets this far.
+        practice: false,
         mode: state.mode,
         scenarioCount: content.scenarios.length,
       });
@@ -448,7 +449,10 @@ export default function App({ puzzleNumber, children }: AppProps) {
   function play(iso: string, opts: { practice: boolean; archive?: boolean }) {
     if (!content) return;
     // A crashed worker never answers again, so it is replaced, not reused.
-    if (clientRef.current === null || gameStore.getState().error !== null) clientRef.current = createEngineClient();
+    if (clientRef.current === null || gameStore.getState().error !== null) {
+      clientRef.current?.dispose?.();
+      clientRef.current = createEngineClient();
+    }
     setPage('game');
     setNewDayPending(false);
     window.scrollTo(0, 0);

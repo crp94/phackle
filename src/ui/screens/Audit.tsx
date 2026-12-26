@@ -22,7 +22,9 @@ const CHECKS: { id: AuditCheck; title: CopyKey; read: CopyKey }[] = [
 
 const num = (v: number) => typographicMinus(v.toFixed(2));
 
-function Findings({ result, scenario }: { result: AuditResult; scenario: Scenario }) {
+const shufflePct = (p: number) => Math.max(1, Math.round(p * 100));
+
+function Findings({ result, scenario, published }: { result: AuditResult; scenario: Scenario; published: boolean }) {
   const { t } = useLocale();
   function fitLine(f: AuditFit): string {
     return t('audit.fit', {
@@ -42,11 +44,9 @@ function Findings({ result, scenario }: { result: AuditResult; scenario: Scenari
         )
       : result.check === 'shuffle'
         ? [
-            t('audit.shuffleResult', {
-              p: formatP(result.bestP, t),
-              tried: result.tried,
-              pct: Math.max(1, Math.round(result.adjustedP * 100)),
-            }),
+            published
+              ? t('audit.shuffleResultPublished', { p: formatP(result.bestP, t), tried: result.tried, pct: shufflePct(result.adjustedP) })
+              : t('audit.shuffleResult', { p: formatP(result.bestP, t), tried: result.tried, pct: shufflePct(result.adjustedP) }),
           ]
         : result.fits.map(fitLine);
   return (
@@ -109,7 +109,7 @@ export function Audit() {
           return check ? (
             <article key={check.id} className="ph-audit__result" data-testid="audit-result">
               <h2 className="ph-audit__result-title">{t(check.title)}</h2>
-              <Findings result={result} scenario={scenario} />
+              <Findings result={result} scenario={scenario} published={published !== null} />
               <p className="ph-audit__note">{t(check.read)}</p>
             </article>
           ) : null;

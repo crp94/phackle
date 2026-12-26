@@ -59,6 +59,8 @@ export interface EngineClient {
   audit(check: AuditCheck, published: Spec | null, last: Spec, explored: Spec[]): Promise<AuditResult>;
   reveal(published: Spec | null, explored: Spec[]): Promise<RevealPayload>;
   onCrash(cb: () => void): void;
+  /** Stops the worker for good. Nothing it was doing is ever reported. */
+  dispose?(): void;
 }
 
 // ---- handleRequest (T11) ----

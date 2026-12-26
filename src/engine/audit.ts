@@ -21,9 +21,10 @@ function fitOf(data: Dataset, spec: Spec, n: WindowN): AuditFit {
   return { outcome: spec.outcome, n: r.n, beta: r.beta, ci: r.ci, p: r.p, log: spec.transform === 'log1p' };
 }
 
-/** New participants from the same process: a seed no puzzle attempt uses. */
-export function freshSample(day: GeneratedDay): Dataset {
-  return generateDataset(fnv1a32(`audit:${day.source.key}`), day.source.effect);
+/** New participants from the same process: a seed no puzzle attempt uses, and
+ * a different one per check, so two follow-ups are two independent studies. */
+export function freshSample(day: GeneratedDay, check: 'replicate' | 'fresh'): Dataset {
+  return generateDataset(fnv1a32(`audit:${check}:${day.source.key}`), day.source.effect);
 }
 
 function siblingRows(data: Dataset, outcomes: readonly Outcome[], n: WindowN) {
@@ -59,7 +60,9 @@ function shuffleTest(day: GeneratedDay, n: WindowN, target: Spec | null, explore
       x[i] = x[j];
       x[j] = held;
     }
-    if (best({ ...day.data, x }) <= bestP) asGood++;
+    // Stops at the first analysis that is as good: the rest cannot change it.
+    const shuffled = { ...day.data, x };
+    if (explored.some((s) => runSpecCore(shuffled, s, n).p <= bestP)) asGood++;
   }
   return { tried: explored.length, bestP, adjustedP: (asGood + 1) / (AUDIT_SHUFFLES + 1) };
 }
@@ -75,14 +78,14 @@ export function runAudit(
   const outcomes: readonly Outcome[] = published ? [published.outcome] : AXES.outcome;
   switch (check) {
     case 'replicate': {
-      const data = freshSample(day);
+      const data = freshSample(day, check);
       const spec = published ?? last;
       return { check, fits: outcomes.map((outcome) => fitOf(data, { ...spec, outcome }, AUDIT_FRESH_N)) };
     }
     case 'adjust':
       return { check, fits: outcomes.map((o) => fitOf(day.data, canonicalSpecFor(o), n)) };
     case 'fresh': {
-      const data = freshSample(day);
+      const data = freshSample(day, check);
       return { check, fits: outcomes.map((o) => fitOf(data, canonicalSpecFor(o), AUDIT_FRESH_N)) };
     }
     case 'siblings':

@@ -681,6 +681,7 @@ export const copy: Record<CopyKey, string> = {
   'audit.shuffle': 'Barajar los grupos',
   'audit.shuffleSub': 'Asigna a la gente a los grupos al azar {n} veces y repite cada vez toda tu búsqueda.',
   'audit.shuffleResult': 'Tu mejor resultado: {p}. Con los grupos barajados, la misma búsqueda ({tried} análisis) lo iguala o lo mejora alrededor del {pct}% de las veces.',
+  'audit.shuffleResultPublished': 'Tu resultado publicado: {p}. Con los grupos barajados, la misma búsqueda ({tried} análisis) lo iguala o lo mejora alrededor del {pct}% de las veces.',
   'audit.shuffleRead': 'Una cifra alta significa que la búsqueda basta para explicar tu resultado. No cuenta las tandas de datos adicionales y no detecta la confusión.',
   'audit.fit': '{outcome}: {beta} {unit} (IC del 95% de {lo} a {hi}), {p}, n = {n}',
   'audit.askPublished': '¿Qué probabilidad hay de que tu hallazgo sea real?',

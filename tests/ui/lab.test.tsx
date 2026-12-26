@@ -562,6 +562,20 @@ describe('Lab', () => {
     expect(hasClass(container.querySelector('[data-testid="pvalue-dial"]'), 'ph-dial--significant')).toBe(true);
   });
 
+  it('disables Submit after a failed request, when the store would refuse it', async () => {
+    const client = makeFakeClient();
+    (client.runSpec as Mock).mockResolvedValueOnce(makeResult({ p: 0.03 }));
+    render(
+      <LocaleProvider>
+        <Lab />
+      </LocaleProvider>
+    );
+    await bootIntoLab(client);
+    const submitBtn = await screen.findByRole('button', { name: enCopy['lab.submit'] });
+    act(() => gameStore.setState({ error: 'extend failed' }));
+    expect((submitBtn as HTMLButtonElement).disabled).toBe(true);
+  });
+
   /* gr6-061 — the door that opens silently for a screen-reader player. */
   it('announces that publishing became possible, politely, only while it IS possible', async () => {
     const client = makeFakeClient();

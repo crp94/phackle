@@ -60,6 +60,7 @@ function makeFakeWorker() {
   };
 
   return {
+    terminate: fake.terminate,
     worker: fake as unknown as Worker,
     posted,
     respond(res: Res) {
@@ -330,5 +331,31 @@ describe('createEngineClient — default Worker factory', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('audit requests and disposal', () => {
+  it('gives an audit check longer than an ordinary request', async () => {
+    const fake = makeFakeWorker();
+    const client = createEngineClient(() => fake.worker);
+    const spec: Spec = { outcome: 0, subgroup: 'all', covariates: { income: false, risk: false }, exclusion: 'none', transform: 'raw', tails: 'two' };
+    const audit = client.audit('shuffle', null, spec, [spec]).catch((e: Error) => e);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(client.pendingCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(await audit).toBeInstanceOf(Error);
+  });
+
+  it('stops the worker and silences its late crash', () => {
+    const fake = makeFakeWorker();
+    const client = createEngineClient(() => fake.worker);
+    const crashed = vi.fn();
+    client.onCrash(crashed);
+    void client.extend();
+    client.dispose?.();
+    fake.crash();
+    expect(fake.terminate).toHaveBeenCalledTimes(1);
+    expect(crashed).not.toHaveBeenCalled();
+    expect(client.pendingCount()).toBe(0);
   });
 });

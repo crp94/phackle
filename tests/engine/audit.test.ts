@@ -36,7 +36,7 @@ describe('runAudit', () => {
   it('replicates the published analysis on new people', () => {
     const r = run(NULL_DAY, 'replicate');
     if (r.check !== 'replicate') throw new Error('wrong check');
-    const want = runSpecCore(freshSample(NULL_DAY), spec, AUDIT_FRESH_N);
+    const want = runSpecCore(freshSample(NULL_DAY, 'replicate'), spec, AUDIT_FRESH_N);
     expect(r.fits).toEqual([{ outcome: 2, n: want.n, beta: want.beta, ci: want.ci, p: want.p, log: false }]);
     expect(want.beta).not.toBe(runSpecCore(NULL_DAY.data, spec, 200).beta);
   });
@@ -81,8 +81,12 @@ describe('runAudit', () => {
 
   it('draws the fresh sample from the same kind of day', () => {
     const outcome = EFFECT_DAY.puzzle.trueOutcome!;
-    const beta = runSpecCore(freshSample(EFFECT_DAY), canonicalSpecFor(outcome), 400).beta;
+    const beta = runSpecCore(freshSample(EFFECT_DAY, 'fresh'), canonicalSpecFor(outcome), 400).beta;
     expect(beta).toBeGreaterThan(0);
+  });
+
+  it('recruits different people for each of the two follow-up checks', () => {
+    expect(freshSample(NULL_DAY, 'replicate').y[0]).not.toEqual(freshSample(NULL_DAY, 'fresh').y[0]);
   });
 });
 
