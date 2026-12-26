@@ -157,4 +157,16 @@ describe('the app on a language address', () => {
     expect(window.location.pathname).toBe('/es');
     expect(saved()).toBe('en');
   });
+
+  it('keeps a choice confirmed on the page when a later switch fails', async () => {
+    saveSettings({ locale: 'it' });
+    getContent.mockImplementation((l: string) => (l === 'es' ? Promise.resolve(en) : Promise.reject(new Error('offline'))));
+    open('/es');
+    await status('es ready');
+    fireEvent.click(screen.getByText('es'));
+    fireEvent.click(screen.getByText('en'));
+    await status('en empty');
+    await status('es ready');
+    expect(saved()).toBe('es');
+  });
 });

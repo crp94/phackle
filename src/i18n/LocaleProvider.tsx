@@ -174,6 +174,8 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
 
   const setLocale = (next: Locale) => {
     writeStoredLocale(next);
+    // Already on screen, so nothing will load to record it.
+    if (next === loadedRef.current) savedRef.current = next;
     setLocaleState(next);
   };
 
