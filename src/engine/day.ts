@@ -70,11 +70,13 @@ import type { CurvePoint } from './specGrid';
 import { allSpecs, enumerateCurve, sigCount, specKey } from './specGrid';
 import { meanSd } from './stats';
 import type { DailyPuzzle, DayType, Outcome, Spec } from './types';
-import { EPOCH, HETERO_MULTIPLIER, MAX_ATTEMPTS, NULL_SIG_BAND } from '../game/tuning';
+import { EPOCH, HETERO_MULTIPLIER, MAX_ATTEMPTS, NULL_SIG_BAND, REBALANCE_FROM } from '../game/tuning';
 
 export interface GeneratedDay {
   puzzle: DailyPuzzle;
   data: Dataset;
+  /** What the Audit's fresh sample is drawn from: same process, new people. */
+  source: { key: string; effect: EffectSpec | null };
 }
 
 // ---- canonical spec (controller-pinned transform rule) ----
@@ -417,6 +419,7 @@ function acceptEffectDay(
   canonical: Spec,
   seedForAttempt: (attempt: number) => number,
   warnContext: string,
+  rebalanced: boolean,
 ): AcceptanceResult {
   const candidates: { attempt: number; data: Dataset; p200: number; p400: number; defaultSig: boolean }[] = [];
   const gateApplies = labDefaultGateApplies('effect', effect.outcome);
@@ -434,7 +437,12 @@ function acceptEffectDay(
     const p400 = runSpec(data, canonical, 400).p;
 
     const precheckHit = p200 < EFFECT_PRECHECK_P200_MAX;
-    const accepted = !defaultSig && precheckHit && p200 < EFFECT_P200_MAX && p400 < EFFECT_P400_MAX;
+    // Rebalanced days (tuning.ts's REBALANCE_FROM) only have to be hackable.
+    // Demanding that the adjusted analysis find the effect would make that
+    // analysis an answer key for the Audit.
+    const accepted = rebalanced
+      ? !defaultSig && sigCount(enumerateCurve(data, 200)) >= NULL_SIG_BAND[0]
+      : !defaultSig && precheckHit && p200 < EFFECT_P200_MAX && p400 < EFFECT_P400_MAX;
     if (accepted) return { attemptUsed: attempt, data, capExhausted: false };
 
     candidates.push({ attempt, data, p200, p400, defaultSig });
@@ -549,10 +557,11 @@ interface AssembleArgs {
   hashSourceIso: string;
   seedForAttempt: (attempt: number) => number;
   warnContext: string;
+  rebalanced: boolean;
 }
 
 function assemblePuzzle(args: AssembleArgs): GeneratedDay {
-  const { isoDate, puzzleNumber, scenarioIdx, hashSourceIso, seedForAttempt, warnContext } = args;
+  const { isoDate, puzzleNumber, scenarioIdx, hashSourceIso, seedForAttempt, warnContext, rebalanced } = args;
   const dayType = dayTypeFor(hashSourceIso);
 
   if (dayType === 'null') {
@@ -566,7 +575,7 @@ function assemblePuzzle(args: AssembleArgs): GeneratedDay {
       capExhausted,
       nFull: 400,
     };
-    return { puzzle, data };
+    return { puzzle, data, source: { key: hashSourceIso, effect: null } };
   }
 
   const params = effectParamsFor(hashSourceIso);
@@ -576,7 +585,7 @@ function assemblePuzzle(args: AssembleArgs): GeneratedDay {
     hetero: params.hetero ? { subgroup: params.heteroSubgroup, multiplier: HETERO_MULTIPLIER } : null,
   };
   const canonical = canonicalSpecFor(params.outcome);
-  const { attemptUsed, data, capExhausted } = acceptEffectDay(effect, canonical, seedForAttempt, warnContext);
+  const { attemptUsed, data, capExhausted } = acceptEffectDay(effect, canonical, seedForAttempt, warnContext, rebalanced);
 
   const puzzle: DailyPuzzle = {
     isoDate,
@@ -590,7 +599,7 @@ function assemblePuzzle(args: AssembleArgs): GeneratedDay {
     capExhausted,
     nFull: 400,
   };
-  return { puzzle, data };
+  return { puzzle, data, source: { key: hashSourceIso, effect } };
 }
 
 // ---- public entry points ----
@@ -607,6 +616,7 @@ export function generateDay(iso: string, scenarioCount: number): GeneratedDay {
     hashSourceIso: iso,
     seedForAttempt: (attempt) => daySeed(iso, attempt),
     warnContext: iso,
+    rebalanced: iso >= REBALANCE_FROM,
   });
 }
 
@@ -644,6 +654,7 @@ export function generatePractice(seed: number, scenarioCount: number): Generated
     hashSourceIso: String(seed),
     seedForAttempt: (attempt) => fnv1a32(`practice:${seed}:${attempt}`),
     warnContext: `practice:${seed}`,
+    rebalanced: true,
   });
 }
 

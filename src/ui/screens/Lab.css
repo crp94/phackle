@@ -239,6 +239,29 @@
    two panes start at row 2 — the relationships the controller adjudicated
    (dial above results in column 2; controls spanning every pane row in
    column 1) are exactly preserved, one row lower. */
+/* Phone: the dial shrinks to one line, because it stays pinned above the knobs
+   and every row it takes is a row of knobs the player cannot see. */
+@media (width < 768px) {
+  .ph-lab__dial .ph-dial {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 var(--space-16);
+    padding-block: var(--space-8);
+    border-block-end: var(--hairline);
+    text-align: start;
+  }
+
+  .ph-lab__dial .ph-dial__value {
+    font-size: var(--text-40);
+  }
+
+  .ph-lab__dial .ph-dial__meta {
+    margin: 0;
+  }
+}
+
 @media (min-width: 768px) {
   .ph-lab {
     display: grid;
@@ -253,15 +276,20 @@
 
   /* Static above the breakpoint: on a desktop the dial and the knobs are
      side by side already, so there is nothing for stickiness to buy. */
+  .ph-lab__intro {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
   .ph-lab__dial {
     position: static;
     grid-column: 2;
-    grid-row: 2;
+    grid-row: 3;
   }
 
   .ph-lab__results {
     grid-column: 2;
-    grid-row: 3;
+    grid-row: 4;
     padding-block-end: 0;
     border-block-end: none;
   }
@@ -275,7 +303,7 @@
   .ph-lab__actions {
     position: static;
     grid-column: 2;
-    grid-row: 4;
+    grid-row: 5;
     background: none;
     border-block-start: none;
     margin-block-start: var(--space-24);
@@ -283,7 +311,7 @@
 
   .ph-lab__controls {
     grid-column: 1;
-    grid-row: 2 / span 3;
+    grid-row: 3 / span 3;
   }
 }
 
@@ -299,4 +327,14 @@
   font-size: var(--text-13);
   line-height: var(--leading-ui);
   color: var(--muted);
+}
+
+/* Anything wider than the text column (axis labels, plot marks) would show
+   beside a pinned row, so on a phone both rows cover the page gutter too. */
+@media (width < 768px) {
+  .ph-lab__dial,
+  .ph-lab__actions {
+    margin-inline: calc(-1 * var(--space-24));
+    padding-inline: var(--space-24);
+  }
 }

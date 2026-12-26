@@ -337,28 +337,3 @@
 .ph-published__cta:hover {
   text-decoration: underline;
 }
-
-/* The "Face the truth" overlay: R4.2's "dimmed backdrop" -- var(--scrim) is
-   the registered derived colour (DESIGN.md §0/R1.3a; --ink at 60% alpha,
-   declared once in tokens.css), covering the whole viewport (R4.7's
-   stacking ladder, never a raw z-index) so the cover underneath is dimly
-   visible THROUGH it rather than replaced by a solid fill (R4.1 still
-   reserves the one *solid* fill for the SpecCurve significance band -- a
-   translucent scrim is not that). Centring/focus-trap shell only; any
-   modal-card background or hairline of its own belongs to whatever the
-   registry's `call` screen (T16) renders inside, not duplicated here. */
-/* T29 matrix pass: the inline padding moved to .ph-call itself (which needs
-   a gutter of its own as a full page too — see Call.css), so it is not
-   applied twice here; and `overflow-y: auto` because a centred flex child
-   taller than the viewport is clipped at BOTH ends with no way to reach
-   either — the failure mode a longer locale would hit first. */
-.ph-call-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow-y: auto;
-  background: var(--scrim);
-}

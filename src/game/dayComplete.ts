@@ -15,8 +15,7 @@ import type { AchievementId } from '../content/types';
 import type { CopyKey } from '../content/en/copy';
 import type { DayType, PathResult, PlayerAction, RevealMetrics, Spec } from '../engine/types';
 import { specKey } from '../engine/specGrid';
-import { distinctOutcomeFamilies } from './forkLog';
-import { callIsCorrect, scoreDay } from './scoring';
+import { callFromConfidence, callIsCorrect, claimIsTrue, scoreDay } from './scoring';
 import { shareString } from './share';
 import { loadState, saveAchievements, saveDay, streakAfter } from './storage';
 import { evaluateAchievements, type AchievementCtx, type ModeHistory } from './achievements';
@@ -151,13 +150,16 @@ export function unlockAchievements(input: DayCompleteInput): AchievementId[] {
 export interface FinishedGameFields {
   mode: 'hack' | 'prereg';
   practice: boolean;
+  /** A past day, replayed: not saved, but it does have an issue number. */
+  archive?: boolean;
   puzzleNumber: number;
   forks: number;
   /** Whether the day ended in a publish (vs. an honest abandon) — the
    * store's `published: Spec | null` collapsed to a boolean, all scoreDay
    * itself needs (see scoring.ts's ScoreDayInput). */
   published: boolean;
-  call: 'real' | 'noise' | null;
+  /** null on a prereg day, which has no Audit. */
+  confidence: number | null;
   dayType: DayType;
   stamp: RevealMetrics['stamp'];
   log: PlayerAction[];
@@ -220,91 +222,27 @@ export interface ComputedSummary {
 
 /**
  * Turns one finished day into the numbers Summary renders, AND is the one
- * place in the app that actually persists it (§5.6) — flagged as an open
- * seam by T13's own report ("a natural seam for whichever task ... wires
- * Reveal -> Summary").
+ * place in the app that persists it. Called by the store's `recordDay` as soon
+ * as the reveal is shown: saving on the Summary screen instead lost the day
+ * for anyone who closed the tab at the reveal.
  *
- * IDEMPOTENT against being called more than once for the same (puzzleIso,
- * mode) — this is load-bearing, not a nicety: `SummaryScreen`'s own
- * mount-scoped `savedRef` guard only protects a SINGLE mount (e.g. React
- * StrictMode's dev-only double-effect); it does NOT survive App.tsx's
- * header nav, whose local page-state unmounts the running game machine
- * (including this screen) when the player clicks "Stats"/"Legend"/"About"
- * and remounts it — with a FRESH `savedRef` — on the way back (see
- * `src/ui/screens/registry.t17.patch.md`'s "nav-remount interaction"
- * section). `storage.ts`'s `saveDay` builds `callsTotal`/`callsCorrect`/
- * `careerPoints`/`hackDays`/`preregDays`/`forkHistogram` as INCREMENTS, not
- * an upsert, so a second `saveDay` for the same day+mode would silently
- * inflate every one of those numbers on every such visit. The durable guard
- * below is `loadState().history[puzzleIso]?.[mode]` — real storage, which
- * survives remounts, StrictMode, and any other component-lifecycle event.
+ * IDEMPOTENT per (puzzleIso, mode), through real storage: `saveDay` increments
+ * counters, so a second save of the same day would inflate them. Safe because
+ * `puzzleIso` is the puzzle's OWN day (the store's `iso`, fixed at boot), never
+ * a wall-clock read, so sitting past midnight cannot save day D under D+1.
  *
- * SAFE SPECIFICALLY BECAUSE `puzzleIso` is the puzzle's OWN day (the store's
- * `iso`, set once by `boot()`), never a live wall-clock read — round 2 of
- * review found that keying this same guard on `localIsoDate()` (this
- * function's original shape) is safe against a bare remount ALONE, but not
- * against a remount that straddles a real midnight: finish puzzle day D
- * before midnight (persists correctly under D) → sit on a nav page past
- * midnight (the countdown itself invites exactly this) → remount ->
- * `localIsoDate()` now returns D+1 -> the guard checks `history[D+1]`
- * (empty) -> D's already-correct snapshot re-persists a SECOND time, under
- * D+1's key -> stats inflate again, `streakAfter` counts a phantom D+1 play,
- * and the player's REAL D+1 game later finds that slot already occupied and
- * silently gets skipped. `puzzleIso` cannot drift like this: it is fixed for
- * this whole finished day at boot time, so the guard is correct regardless
- * of what the wall clock reads when this function happens to run, and
- * regardless of how many times or from how many mounts it runs. What it
- * does NOT cover: two genuinely different puzzle days both wanting the same
- * key (impossible — each boot() sets its own `iso`) or `saveDay` being
- * called directly by something other than this function (nothing else in
- * this codebase does). The invoice/streak/share text still render
- * identically either way (this function recomputes them fresh every call,
- * from the same deterministic inputs); only the actual `saveDay` write is
- * skipped once the record already exists.
- *
- * Prereg Mode's own flow (commit-before-data, no significance gate on
- * submit — unlike Hacking Mode, where store.submit() only ever fires once
- * p < .05, which is exactly why verdictStamp's RETRACTED/REPLICATED pair is
- * a safe read of "was published" for hack records) is wired by T18:
- * `preregSig` is now the REAL signal — `preregResult.valid &&
- * preregResult.p < 0.05`, read off the committed spec's own N=400
- * PathResult (store.ts's `preregResult`, set exactly once by
- * preregCommit()) — not derived from `stamp` at all. (T17's prior
- * approximation, "stamp !== NULL_REPORTED", is no longer even equivalent by
- * accident: store.ts's preregCommit() ALSO corrects `stamp` itself before
- * it ever reaches here, downgrading it to NULL_REPORTED whenever the
- * commit was non-significant — see that action's own doc comment — so the
- * two signals agree by construction today, but `preregSig` is computed
- * independently on purpose: a bug in one must not silently corrupt the
- * other.)
- *
- * gr6-081 — WHERE THIS LIVES, AND WHY IT MOVED. This shipped inside
- * `src/ui/screens/Summary.tsx`, co-located with the component that calls it
- * (the same tradeoff LocaleProvider.tsx makes for its useLocale hook). That
- * put the app's ONE persistence moment — a hundred lines of it, plus the
- * comment above, plus an `eslint-disable react-refresh/only-export-components`
- * waiver bought specifically to keep it there — inside a React screen file,
- * where nothing about it is React at all. It is framework-free by
- * construction (no hooks, no JSX, no context; a pure function of its fields
- * plus storage.ts), and this module already owned `unlockAchievements`, which
- * it calls. The move is pure relocation: not one line of its logic changed,
- * and the waiver is gone rather than relocated.
+ * Practice puzzles and past days are never saved (`practice`).
  */
 export function persistAndComputeSummary(fields: FinishedGameFields): ComputedSummary {
-  const { mode, practice, puzzleNumber, forks, published, call, dayType, stamp, log, copy, puzzleIso, resultLog, preregResult } =
+  const { mode, practice, archive, puzzleNumber, forks, published, confidence, dayType, stamp, log, copy, puzzleIso, resultLog, preregResult } =
     fields;
 
-  const callCorrect = call !== null ? callIsCorrect(call, dayType) : null;
+  const claimTrue = claimIsTrue(published, stamp, dayType);
+  const call = confidence === null ? null : callFromConfidence(confidence);
+  // null when no side was taken: a prereg day, or a stated 50%.
+  const callCorrect = call === null ? null : callIsCorrect(call, claimTrue);
   const preregSig = mode === 'prereg' ? Boolean(preregResult && preregResult.valid && preregResult.p < 0.05) : undefined;
-  // GR6 §1(f): the parsimony row is scored on distinct outcome FAMILIES now,
-  // not on `forks`. Derived here from the day's own log rather than added to
-  // `FinishedGameFields`, for the reason `publishedSpecFromLog` above gives for
-  // the published spec: the log is already the authoritative record of what the
-  // player looked at, and a second, separately-maintained count would be one
-  // more thing that can disagree with it. `forks` stays in the fields — the
-  // share string, the day record and the achievements all still count forks.
-  const outcomeFamilies = distinctOutcomeFamilies(log);
-  const scoreResult = scoreDay({ mode, dayType, published, callCorrect, outcomeFamilies, stamp, preregSig });
+  const scoreResult = scoreDay({ mode, dayType, published, confidence, stamp, preregSig });
 
   const state = loadState();
   // The DURABLE idempotency guard (see the doc comment above): keyed on the
@@ -368,7 +306,7 @@ export function persistAndComputeSummary(fields: FinishedGameFields): ComputedSu
   // practice run's paste says what it is instead of naming an issue number it
   // has no claim to. See ShareStringInput.practice for why it is passed rather
   // than derived (the spoiler property).
-  const shareText = shareString({ puzzleNumber, log, mode, callCorrect, streak, practice, copy });
+  const shareText = shareString({ puzzleNumber, log, mode, callCorrect, confidence, streak, practice, archive, copy });
 
   // T30: achievements newly unlocked TODAY — stays empty unless the block
   // below actually runs. Folded into `preregUnlocked` regardless (see the
@@ -388,6 +326,7 @@ export function persistAndComputeSummary(fields: FinishedGameFields): ComputedSu
       score: scoreResult.score,
       forks,
       callCorrect: callCorrect ?? undefined,
+      ...(confidence === null ? {} : { confidence, claimTrue }),
       stamp,
       shareString: shareText,
     });

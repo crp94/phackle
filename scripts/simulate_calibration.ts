@@ -953,7 +953,7 @@ console.log(
   `  effect power @400     : raw ${fixed(rawPower, 3)} · accepted ${fixed(
     fraction(effectDays.map((d) => d.acceptedCanonicalHit === true)),
     3,
-  )} (accepted is ~1.000 BY CONSTRUCTION — §3.3 conditions on exactly this)`,
+  )} (rebalanced days are not conditioned on this; see REBALANCE_FROM)`,
 );
 console.log(`  effect d range        : [${EFFECT_D_RANGE[0]}, ${EFFECT_D_RANGE[1]}] · NULL_SIG_BAND ${NULL_SIG_BAND}`);
 console.log('');

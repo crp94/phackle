@@ -580,3 +580,30 @@ describe('w6-r-010 — a repaired stats block is rebuilt from the history that s
     expect(repaired).toEqual(accumulated);
   });
 });
+
+describe('currentStreak', () => {
+  const played = (...isos: string[]): ModeHistory => Object.fromEntries(isos.map((iso) => [iso, { hack: day() }]));
+
+  it('counts a run that includes today', async () => {
+    const { currentStreak } = await freshStorage();
+    expect(currentStreak(played('2026-09-01', '2026-09-02', '2026-09-03'), '2026-09-03')).toBe(3);
+  });
+
+  it('is still alive when last played yesterday', async () => {
+    const { currentStreak } = await freshStorage();
+    expect(currentStreak(played('2026-09-01', '2026-09-02'), '2026-09-03')).toBe(2);
+  });
+
+  it('is 0 after a missed day', async () => {
+    const { currentStreak } = await freshStorage();
+    expect(currentStreak(played('2026-09-01', '2026-09-02'), '2026-09-04')).toBe(0);
+    expect(currentStreak({}, '2026-09-04')).toBe(0);
+  });
+
+  it('crosses a month and a year boundary', async () => {
+    const { currentStreak } = await freshStorage();
+    expect(currentStreak(played('2026-08-31', '2026-09-01'), '2026-09-02')).toBe(2);
+    expect(currentStreak(played('2026-12-30', '2026-12-31', '2027-01-01'), '2027-01-01')).toBe(3);
+    expect(currentStreak(played('2026-12-31'), '2027-01-01')).toBe(1);
+  });
+});

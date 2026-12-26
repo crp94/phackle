@@ -28,7 +28,7 @@
 // cost to re-derive the same verdict.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { enterLab, openApp } from './harness';
+import { enterLab, openApp, sealAnswer } from './harness';
 
 /**
  * The bar: zero violations at `serious` or `critical`. `minor`/`moderate`
@@ -42,7 +42,7 @@ const BLOCKING_IMPACTS = new Set(['serious', 'critical']);
 type Theme = 'paper' | 'dark';
 
 /** The five screens, in the order a scan can reach them from one boot. */
-const SCREENS = ['briefing', 'lab', 'stats', 'legend', 'about'] as const;
+const SCREENS = ['briefing', 'lab', 'audit', 'reveal', 'summary', 'archive', 'stats', 'legend', 'about'] as const;
 type Screen = (typeof SCREENS)[number];
 
 /**
@@ -93,8 +93,24 @@ async function goToScreen(page: Page, screen: Screen): Promise<void> {
     case 'lab':
       await enterLab(page); // waits past the boot barrier for a real p-value
       return;
-    case 'stats':
+    case 'audit':
+      await page.locator('.ph-lab__abandon').click();
+      await page.locator('[data-check="siblings"]').click();
+      await expect(page.locator('[data-testid="audit-result"]')).toBeVisible();
+      return;
+    case 'reveal':
+      await sealAnswer(page);
+      return;
+    case 'summary':
+      await page.locator('[data-role="to-summary"]').click();
+      await expect(page.locator('.ph-summary')).toBeVisible();
+      return;
+    case 'archive':
       await pages.nth(0).click();
+      await expect(page.locator('.ph-archive__day').first()).toBeVisible();
+      return;
+    case 'stats':
+      await pages.nth(1).click();
       await expect(page.locator('.ph-stats')).toBeVisible();
       // The histogram, not the empty state — see SEEDED_STATS.
       await expect(
@@ -103,11 +119,11 @@ async function goToScreen(page: Page, screen: Screen): Promise<void> {
       ).toBeVisible();
       return;
     case 'legend':
-      await pages.nth(1).click();
+      await pages.nth(2).click();
       await expect(page.locator('.ph-legend')).toBeVisible();
       return;
     case 'about':
-      await pages.nth(2).click();
+      await pages.nth(3).click();
       await expect(page.locator('.ph-about')).toBeVisible();
       return;
   }
@@ -183,7 +199,7 @@ const render = (findings: Finding[]) =>
   findings.map((f) => `[${f.impact}] ${f.screen}: ${f.id} — ${f.help} @ ${f.targets.join(', ')}`);
 
 for (const theme of ['paper', 'dark'] as const) {
-  test(`axe: five screens in the ${theme} theme carry no serious or critical violation`, async ({ page }) => {
+  test(`axe: every screen in the ${theme} theme carry no serious or critical violation`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' }); // see settle()
     await openApp(page, { stats: SEEDED_STATS, introSeen: true });
     await setTheme(page, theme);

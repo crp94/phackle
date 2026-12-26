@@ -22,6 +22,7 @@ import {
   P_HIT_MAX_K,
   assertPHitTable,
   buildRevealMetrics,
+  exactHitChance,
   dgpConstantVector,
   pHitAtK,
   pHitTableChecksum,
@@ -50,7 +51,7 @@ function fakeDay(overrides: Partial<DailyPuzzle>): GeneratedDay {
     nFull: 400,
     ...overrides,
   };
-  return { puzzle, data: DATA };
+  return { puzzle, data: DATA, source: { key: 'test', effect: null } };
 }
 
 /** A spec with the given outcome, taken from the real 1,792-spec grid (so
@@ -390,39 +391,29 @@ describe('pHitAtK', () => {
     expect(pHitAtK(10_000, 'effect')).toBe(shippedTable.pHitEffect[P_HIT_MAX_K]);
   });
 
-  it('is fed by buildRevealMetrics at k = explored.length, on the DAY\'S OWN vector (gr6-002)', () => {
-    const curve = [point(SPECS[0], 0.01)];
-    for (const k of [0, 1, 5, 40, 60]) {
+  it('quotes the exact chance for this day, and the typical one only on null days', () => {
+    const curve = SPECS.map((s, i) => point(s, i < 166 ? 0.01 : 0.5));
+    for (const k of [0, 1, 11, 60]) {
       const explored = SPECS.slice(0, k);
       const nullDay = buildRevealMetrics(fakeDay({ dayType: 'null' }), curve, null, explored, 0);
       expect(nullDay.playerExplored).toBe(k);
-      expect(nullDay.pHitAtK).toBe(pHitAtK(k, 'null'));
-
+      expect(nullDay.pHitAtK).toBe(exactHitChance(1792, 166, k));
+      expect(nullDay.pHitTypical).toBe(pHitAtK(k, 'null'));
       const effectDay = buildRevealMetrics(
-        fakeDay({ dayType: 'effect', trueOutcome: 0, trueBeta: 0.24 }),
-        curve,
-        null,
-        explored,
-        0,
+        fakeDay({ dayType: 'effect', trueOutcome: 0, trueBeta: 0.24 }), curve, null, explored, 0,
       );
-      expect(effectDay.pHitAtK).toBe(pHitAtK(k, 'effect'));
+      expect(effectDay.pHitAtK).toBe(nullDay.pHitAtK);
+      expect(effectDay.pHitTypical).toBeUndefined();
     }
   });
 
-  it('does NOT quote the null-day number on an effect day (the defect gr6-002 names)', () => {
-    // GR1a measured 23% shown against 51% true at k = 5. The two vectors must
-    // therefore be genuinely different objects, not the same numbers twice.
-    const curve = [point(SPECS[0], 0.01)];
-    const explored = SPECS.slice(0, 5);
-    const nullDay = buildRevealMetrics(fakeDay({ dayType: 'null' }), curve, null, explored, 0);
-    const effectDay = buildRevealMetrics(
-      fakeDay({ dayType: 'effect', trueOutcome: 0, trueBeta: 0.24 }),
-      curve,
-      null,
-      explored,
-      0,
-    );
-    expect(effectDay.pHitAtK).not.toBe(nullDay.pHitAtK);
+  it('computes the hypergeometric chance of at least one hit', () => {
+    expect(exactHitChance(10, 0, 5)).toBe(0);
+    expect(exactHitChance(10, 3, 0)).toBe(0);
+    expect(exactHitChance(10, 3, 1)).toBeCloseTo(0.3, 12);
+    expect(exactHitChance(10, 3, 2)).toBeCloseTo(1 - (7 / 10) * (6 / 9), 12);
+    expect(exactHitChance(10, 3, 8)).toBe(1); // only 7 misses exist
+    expect(exactHitChance(10, 3, 99)).toBe(1);
   });
 
   it('ships two vectors, each a probability non-decreasing in k (index 0 unused)', () => {

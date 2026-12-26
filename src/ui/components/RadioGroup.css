@@ -68,3 +68,14 @@
   line-height: var(--leading-ui);
   color: var(--muted);
 }
+
+@media (width < 768px) {
+  .ph-spec-group__options {
+    gap: 0 var(--space-4);
+  }
+
+  .ph-radio {
+    padding-inline: var(--space-8);
+    text-align: start;
+  }
+}

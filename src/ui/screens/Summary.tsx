@@ -22,11 +22,11 @@ import type { TFunction } from '../../i18n/t';
 import type { AchievementId, LocaleContent } from '../../content/types';
 // gr6-081: the day's persistence moment lives in src/game/dayComplete.ts —
 // it is framework-free, and it always was. This screen consumes it.
-import { persistAndComputeSummary, type ComputedSummary } from '../../game/dayComplete';
 import { shareViaNavigator } from '../../game/share';
 import { localIsoDate, msToNextLocalMidnight } from '../../game/daily';
 import { staggerStyle, useEnterOnce } from '../hooks/useEnterOnce';
 import { useAppNav } from '../nav';
+import { typographicMinus } from '../format';
 import './Summary.css';
 
 // How long the clipboard-fallback "Copied to clipboard" toast stays up.
@@ -105,6 +105,12 @@ export interface SummaryProps {
    * empty-state line), which is the whole point of an award ceremony that
    * only happens when something was awarded. */
   unlocked?: UnlockedAchievement[];
+  /** A practice puzzle or a past day: no streak, no countdown, not saved. */
+  practice?: boolean;
+  archive?: boolean;
+  onPlayPractice?: () => void;
+  onViewArchive?: () => void;
+  onBackToToday?: () => void;
 }
 
 /** One line of the ceremony: the award's name, then its citation.
@@ -145,6 +151,11 @@ export function Summary({
   career = null,
   onViewStats,
   unlocked = [],
+  practice = false,
+  archive = false,
+  onPlayPractice,
+  onViewArchive,
+  onBackToToday,
 }: SummaryProps) {
   const [toastVisible, setToastVisible] = useState(false);
   const [shareFailed, setShareFailed] = useState(false);
@@ -198,13 +209,13 @@ export function Summary({
                 {t(key)}
               </th>
               <td className="ph-summary__value" data-testid="invoice-row-value">
-                {value}
+                {typographicMinus(String(value))}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p className="ph-summary__total">{t('summary.score', { score })}</p>
+      <p className="ph-summary__total">{t('summary.score', { score: typographicMinus(String(score)) })}</p>
 
       {/* gr6-018 — the career track, reconciled with the cover the player saw
           two screens ago. Its own line beside the total rather than a table
@@ -232,7 +243,13 @@ export function Summary({
         </p>
       )}
 
-      <p className="ph-summary__streak">{t('summary.streak', { n: streak })}</p>
+      {practice ? (
+        <p className="ph-summary__streak" data-testid="summary-not-counted">
+          {t('summary.notCounted')}
+        </p>
+      ) : (
+        <p className="ph-summary__streak">{t('summary.streak', { n: streak })}</p>
+      )}
 
       {/* w6-r-006, second instance: DO NOT PRINT A COUNTDOWN THAT IS WRONG.
           w8-r-001: AND DO NOT LEAVE NOTHING IN ITS PLACE.
@@ -249,15 +266,15 @@ export function Summary({
           for a player who has not finished.
 
           So the replacement carries the control the shell's notice must not.
-          It is safe here and only here: `SummaryScreen`'s first-mount effect
-          has already run `persistAndComputeSummary` by the time this renders,
+          It is safe here and only here: the store's `recordDay` has already
+          run by the time this renders,
           so the day, the achievements and the streak are all written and a
           reload discards nothing. The sentence says that before it asks for
           the press, exactly as `errors.workerCrash` earns the other reload
           button in this product. `window.location.reload()` inline, matching
           App.tsx's boot-error control — this is the same act, and it has no
           business becoming a prop only one caller could ever supply. */}
-      {puzzleIsToday ? (
+      {practice ? null : puzzleIsToday ? (
         <p className="ph-summary__countdown" data-testid="summary-countdown">
           {t('summary.nextIn', { hours, minutes })}
         </p>
@@ -288,6 +305,36 @@ export function Summary({
           deliberately not the same string: they are not the same control, and
           a screen reader meeting the identical name twice on one screen would
           have no way to tell them apart. */}
+      {onPlayPractice && onViewArchive && onBackToToday && (
+        <div className="ph-summary__next" data-testid="summary-play-on">
+          <button
+            type="button"
+            className="ph-summary__next-button ph-focusable"
+            data-testid="summary-practice-action"
+            onClick={onPlayPractice}
+          >
+            {t(practice && !archive ? 'summary.playAnother' : 'summary.playPractice')}
+          </button>
+          <button
+            type="button"
+            className="ph-summary__next-button ph-focusable"
+            data-testid="summary-archive-action"
+            onClick={onViewArchive}
+          >
+            {t('nav.archive')}
+          </button>
+          {practice ? (
+            <button
+              type="button"
+              className="ph-summary__next-button ph-focusable"
+              data-testid="summary-today-action"
+              onClick={onBackToToday}
+            >
+              {t('summary.backToToday')}
+            </button>
+          ) : null}
+        </div>
+      )}
       {onViewStats && (
         <div className="ph-summary__next">
           <button
@@ -418,21 +465,11 @@ export default function SummaryScreen({ onViewStats }: SummaryScreenProps = {}) 
   // unchanged.
   const nav = useAppNav();
   const viewStats = onViewStats ?? nav?.viewStats;
-  const mode = useGameStore((s) => s.mode);
   const practice = useGameStore((s) => s.practice);
-  const puzzleNumber = useGameStore((s) => s.puzzleNumber);
+  const archive = useGameStore((s) => s.archive);
   const iso = useGameStore((s) => s.iso);
-  const forks = useGameStore((s) => s.forks);
-  const published = useGameStore((s) => s.published);
-  const call = useGameStore((s) => s.call);
-  const reveal = useGameStore((s) => s.reveal);
-  const log = useGameStore((s) => s.log);
-  const resultLog = useGameStore((s) => s.resultLog);
-  // T18: the committed spec's own result, on prereg days — see
-  // FinishedGameFields.preregResult's own doc comment for why this is passed
-  // through unconditionally (it is a no-op on hack days: persistAndComputeSummary
-  // never reads it outside mode === 'prereg').
-  const preregResult = useGameStore((s) => s.preregResult);
+  const computed = useGameStore((s) => s.summary);
+  const recordDay = useGameStore((s) => s.recordDay);
 
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -440,38 +477,10 @@ export default function SummaryScreen({ onViewStats }: SummaryScreenProps = {}) 
     return () => clearInterval(id);
   }, []);
 
-  const savedRef = useRef(false);
-  const [computed, setComputed] = useState<ComputedSummary | null>(null);
-
+  // Normally a no-op: the Reveal has already recorded the day.
   useEffect(() => {
-    if (savedRef.current || !reveal || !copy) return;
-    savedRef.current = true;
-    setComputed(
-      persistAndComputeSummary({
-        mode,
-        practice,
-        puzzleNumber,
-        forks,
-        published: published !== null,
-        call,
-        dayType: reveal.dayType,
-        stamp: reveal.stamp,
-        log,
-        copy,
-        // The puzzle's OWN day (store.iso, set once by boot()) — never
-        // localIsoDate() here (see persistAndComputeSummary's doc comment
-        // and FinishedGameFields.puzzleIso for exactly why: a live
-        // wall-clock read is the T17 review round-2 bug).
-        puzzleIso: iso,
-        resultLog,
-        preregResult,
-      })
-    );
-    // Deliberately NOT re-running on every store field change: this fires
-    // once, guarded by savedRef, exactly when the reveal payload and copy
-    // both first become available on this mount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reveal, copy]);
+    if (copy) recordDay(copy);
+  }, [copy, recordDay]);
 
   // `content` rather than `copy` (they are the same object's presence —
   // LocaleProvider derives `copy` as `content.copy`): T38 needs the
@@ -489,7 +498,7 @@ export default function SummaryScreen({ onViewStats }: SummaryScreenProps = {}) 
       streak={computed.streak}
       now={now}
       shareText={computed.shareText}
-      career={computed.career}
+      career={practice ? null : computed.career}
       preregUnlocked={computed.preregUnlocked}
       preregPlayedToday={computed.preregPlayedToday}
       // w6-r-006's second instance. Derived from the SAME `now` the countdown
@@ -516,6 +525,11 @@ export default function SummaryScreen({ onViewStats }: SummaryScreenProps = {}) 
       // (w8-r-001), so the two can never both be on screen.
       puzzleIsToday={localIsoDate(now) === iso}
       onViewStats={viewStats}
+      practice={practice}
+      onPlayPractice={nav?.playPractice}
+      onViewArchive={nav?.viewArchive}
+      onBackToToday={nav?.playToday}
+      archive={archive}
       // T38: ids -> the locale's OWN name/citation, resolved here (§2.11's
       // award ceremony is content, not chrome — see UnlockedAchievement).
       // Order is unlockAchievements' order, preserved end to end.

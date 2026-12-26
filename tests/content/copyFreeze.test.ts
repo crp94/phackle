@@ -270,7 +270,7 @@ describe('Dead-key sweep — every defined CopyKey is reachable, or rostered wit
     // beside them. If this ever goes red, the liberal detector has narrowed
     // and assertion (a) is about to demand the deletion of live strings.
     expect(usedKeys.has('legend.emojiSpec')).toBe(true);
-    expect(usedKeys.has('summary.breakdownCallCorrect')).toBe(true);
+    expect(usedKeys.has('summary.breakdownAudit')).toBe(true);
   });
 });
 
@@ -704,6 +704,13 @@ const DYNAMIC_KEY_GROUPS: { site: string; params: string[]; keys: string[] }[] =
     site: 'Reveal.tsx — the explored-count line (accounting2)',
     params: ['k'],
     keys: ['reveal.accounting2', 'reveal.accounting2Abandoned', 'reveal.accounting2Prereg'],
+  },
+  { site: 'Reveal.tsx: the stated confidence', params: ['pct', 'pts'], keys: ['reveal.confidenceTrue', 'reveal.confidenceFalse'] },
+  { site: 'Audit.tsx: what the claim means', params: ['outcome'], keys: ['audit.meansHigher', 'audit.meansLower'] },
+  {
+    site: 'Published.tsx: the fitted headline',
+    params: ['outcome', 'treatment'],
+    keys: ['published.headlineHigher', 'published.headlineLower'],
   },
 ];
 

@@ -44,7 +44,8 @@ import type { GeneratedDay } from './day';
 import { fnv1a32 } from './prng';
 import type { CurvePoint } from './specGrid';
 import { AXES, specKey } from './specGrid';
-import type { DayType, Outcome, RevealMetrics, Spec } from './types';
+import { runSpecCore } from './analyze';
+import type { DayType, Outcome, RevealMetrics, Spec, WindowN } from './types';
 import { EFFECT_D_RANGE, HETERO_MULTIPLIER, HETERO_PROB_PCT, MIN_CELL, NULL_SIG_BAND } from '../game/tuning';
 import pHitTableJson from '../data/p_hit_by_k.json';
 
@@ -98,6 +99,8 @@ export function verdictStamp(
   dayType: DayType,
   published: Spec | null,
   trueOutcome: Outcome | null,
+  /** A finding in the wrong direction is not the day's effect. */
+  publishedPositive = true,
 ): RevealMetrics['stamp'] {
   // WRITTEN OUT HERE RATHER THAN CALLED. `game/verdict.ts`'s `honestStampFor`
   // is the same one-line rule, and store.ts's prereg correction reads it —
@@ -115,7 +118,7 @@ export function verdictStamp(
   if (published === null) return dayType === 'effect' ? 'MISSED_DISCOVERY' : 'CONFIRMED_NULL';
   if (dayType !== 'effect') return 'RETRACTED';
   if (trueOutcome === null) return 'RETRACTED';
-  return published.outcome === trueOutcome ? 'REPLICATED' : 'RETRACTED';
+  return published.outcome === trueOutcome && publishedPositive ? 'REPLICATED' : 'RETRACTED';
 }
 
 // ---- P(>=1 hit | k explored) lookup table (§3.7) ----
@@ -326,6 +329,14 @@ export function pHitAtK(k: number, dayType: DayType): number {
   return (dayType === 'effect' ? TABLE.pHitEffect : TABLE.pHitNull)[clamped];
 }
 
+/** P(at least one hit) when drawing `k` distinct analyses at random from this
+ * day's curve: hypergeometric, exact, no simulation. */
+export function exactHitChance(total: number, hits: number, k: number): number {
+  let miss = 1;
+  for (let i = 0; i < Math.min(k, total); i++) miss *= Math.max(0, total - hits - i) / (total - i);
+  return 1 - miss;
+}
+
 // ---- reveal metrics (§3.7, §6) ----
 
 /** One plotted point in the reveal payload: §6's `RevealMetrics['curve']`
@@ -408,6 +419,7 @@ export function buildRevealMetrics(
   published: Spec | null,
   explored: Spec[],
   peeks: number,
+  n: WindowN = 200,
 ): RevealMetricsFull {
   const exploredKeys = new Set(explored.map(specKey));
   const publishedKey = published === null ? null : specKey(published);
@@ -448,9 +460,15 @@ export function buildRevealMetrics(
     // break by editing one branch of the loop.
     sigOtherOutcome: sigPaths - sigTrueOutcome,
     playerExplored: explored.length,
-    pHitAtK: pHitAtK(explored.length, day.puzzle.dayType),
+    pHitAtK: exactHitChance(totalPaths, sigPaths, explored.length),
+    ...(day.puzzle.dayType === 'null' ? { pHitTypical: pHitAtK(explored.length, 'null') } : {}),
     curve: entries,
-    stamp: verdictStamp(day.puzzle.dayType, published, trueOutcome),
+    stamp: verdictStamp(
+      day.puzzle.dayType,
+      published,
+      trueOutcome,
+      published === null || runSpecCore(day.data, published, n).beta > 0,
+    ),
     peeks,
   };
 }

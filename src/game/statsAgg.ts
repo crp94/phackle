@@ -81,3 +81,35 @@ export function modeSuccessRate(records: DayRecord[]): number | null {
   const successes = records.filter((r) => isPublishedStamp(r.stamp)).length;
   return successes / records.length;
 }
+
+export interface CalibrationBin {
+  /** Stated confidence covered by the bin, in percent. */
+  lo: number;
+  hi: number;
+  /** Mean stated confidence and share that turned out real, both 0..1. */
+  said: number;
+  real: number;
+  hits: number;
+  n: number;
+}
+
+const CALIBRATION_EDGES = [0, 20, 40, 60, 80, 100];
+
+/** Audited days grouped by stated confidence. Empty bins are left out; the
+ * upper edge belongs to the bin above, except 100%. */
+export function calibrationBins(history: ModeHistory): CalibrationBin[] {
+  const days = recordsForMode(history, 'hack').flatMap((d) =>
+    typeof d.confidence === 'number' && typeof d.claimTrue === 'boolean' ? [{ c: d.confidence, real: d.claimTrue }] : []
+  );
+  return CALIBRATION_EDGES.slice(0, -1).flatMap((lo, i) => {
+    const hi = CALIBRATION_EDGES[i + 1];
+    const inBin = days.filter(({ c }) => {
+      const pct = Math.round(c * 100);
+      return pct >= lo && (pct < hi || hi === 100);
+    });
+    if (inBin.length === 0) return [];
+    const hits = inBin.filter((d) => d.real).length;
+    const said = inBin.reduce((sum, d) => sum + d.c, 0) / inBin.length;
+    return [{ lo, hi, said, real: hits / inBin.length, hits, n: inBin.length }];
+  });
+}

@@ -54,6 +54,7 @@ export const SUBMIT_EMOJI = '📄';
 export const ABANDON_EMOJI = '🏳️';
 export const CALL_CORRECT = '⚖️✅';
 export const CALL_INCORRECT = '⚖️❌';
+export const CALL_UNDECIDED = '⚖️';
 
 /**
  * §2.10's WALK, and the one place it lives (gr6-092).
@@ -213,6 +214,8 @@ export interface ShareStringInput {
    * (Hacking Mode always supplies one — see scoring.ts's own doc comment on
    * why abandoners still call). */
   callCorrect: boolean | null;
+  /** The Audit's stated confidence (0..1), printed after the verdict mark. */
+  confidence?: number | null;
   streak: number;
   /**
    * gr6-022 — whether this was a PRACTICE session (store.practice, itself set
@@ -235,6 +238,7 @@ export interface ShareStringInput {
    * exact behaviour: a real day is the case that was always being described.
    */
   practice?: boolean;
+  archive?: boolean;
   copy: Record<CopyKey, string>;
 }
 
@@ -323,16 +327,21 @@ export interface ShareStringInput {
 export function shareString(i: ShareStringInput): string {
   const forks = countForks(i.log);
   const trail = buildTrail(i.log, i.mode === 'prereg');
-  const suffix = i.callCorrect === null ? '' : ` → ${i.callCorrect ? CALL_CORRECT : CALL_INCORRECT}`;
+  // A stated 50% takes no side, so it gets the scales and no verdict mark.
+  const mark = i.callCorrect === null ? CALL_UNDECIDED : i.callCorrect ? CALL_CORRECT : CALL_INCORRECT;
+  const confidence = i.confidence ?? null;
+  const suffix = confidence === null ? '' : ` → ${mark} ${Math.round(confidence * 100)}%`;
 
   // Both §1(i)'s hook and gr6-022's practice marker live on line 1. A practice
   // run has no issue number to print, but it is still the product, so it still
   // earns the tagline: the marker replaces the number, the hook stays.
   const line1 = i.practice
-    ? `P-hackle (${i.copy['nav.practiceMode']}) · ${i.copy['nav.tagline']}`
+    ? `P-hackle${i.archive ? ` #${i.puzzleNumber}` : ''} (${i.copy[i.archive ? 'nav.archiveDay' : 'nav.practiceMode']}) · ${i.copy['nav.tagline']}`
     : `P-hackle #${i.puzzleNumber} · ${i.copy['nav.tagline']}`;
   const line2 = `${trail}${suffix}`;
-  const line3 = `${i.copy['share.forksWord']}: ${forks} · ${i.copy['share.streakWord']}: ${i.streak}`;
+  // Practice and past days do not touch the streak, so they do not claim one.
+  const streak = i.practice ? '' : ` · ${i.copy['share.streakWord']}: ${i.streak}`;
+  const line3 = `${i.copy['share.forksWord']}: ${forks}${streak}`;
   const line4 = SITE_URL;
 
   return [line1, line2, line3, line4].join('\n');

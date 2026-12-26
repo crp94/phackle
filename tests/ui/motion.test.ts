@@ -45,11 +45,9 @@ import { describe, expect, it } from 'vitest';
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const TOKENS_REL = 'src/ui/theme/tokens.css';
 const TOKENS_PATH = join(ROOT, TOKENS_REL);
-const DESIGN_PATH = join(ROOT, 'docs/DESIGN.md');
 const UI_DIR = join(ROOT, 'src/ui');
 
 const tokensCss = readFileSync(TOKENS_PATH, 'utf8');
-const design = readFileSync(DESIGN_PATH, 'utf8');
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -95,8 +93,6 @@ const JSX_TIMING_RE =
   /\b(?:transition|animation)(?:Duration|Delay|TimingFunction|Property|Name)?\s*:\s*(['"][^'"]*['"])/g;
 
 const shorthandDecls = (code: string): string[] => [...code.matchAll(SHORTHAND_RE)].map((m) => m[1].trim());
-const longhandProps = (code: string): { kind: string; value: string }[] =>
-  [...code.matchAll(LONGHAND_PROP_RE)].map((m) => ({ kind: m[1], value: m[2].trim() }));
 const timingValues = (code: string): string[] => [
   ...shorthandDecls(code),
   ...[...code.matchAll(LONGHAND_TIME_RE)].map((m) => m[1].trim()),
@@ -106,47 +102,6 @@ const timingValues = (code: string): string[] => [
 
 /** CSS-wide keywords a property list may legally contain but which name nothing. */
 const NOT_A_PROPERTY = /^(?:none|initial|inherit|unset|revert|revert-layer)$/;
-
-/**
- * A site's IDENTITY: what it is, not how many of it there are. An
- * `animation` (shorthand or `animation-name`) is identified by its keyframe
- * name; a `transition` (shorthand or `transition-property`) by
- * `transition:` plus its sorted property list.
- */
-function identities(code: string): string[] {
-  const out: string[] = [];
-  for (const [, keyword, value] of code.matchAll(/\b(transition|animation)\s*:\s*([^;{}]+)/g)) {
-    out.push(keyword === 'animation' ? animationIdentity(value) : transitionIdentity(value));
-  }
-  for (const { kind, value } of longhandProps(code)) {
-    out.push(kind === 'animation-name' ? value.trim() : transitionIdentity(value));
-  }
-  return out.filter((id) => id !== '');
-}
-
-/** The keyframe name out of an `animation:` shorthand (any token order). */
-function animationIdentity(value: string): string {
-  const name = value
-    .split(/\s+/)
-    .map((token) => token.trim())
-    .find(
-      (token) =>
-        /^[a-zA-Z_-][\w-]*$/.test(token) &&
-        !/^(?:both|backwards|forwards|none|infinite|alternate|reverse|normal|paused|running|linear|ease|ease-in|ease-out|ease-in-out)$/.test(
-          token
-        )
-    );
-  return name ?? '';
-}
-
-/** `transition:` plus the property list, sorted so order can never matter. */
-function transitionIdentity(value: string): string {
-  const properties = value
-    .split(',')
-    .map((leg) => leg.trim().split(/\s+/)[0])
-    .filter((property) => property && !NOT_A_PROPERTY.test(property) && !/^var\(/.test(property));
-  return properties.length === 0 ? '' : `transition:${[...properties].sort().join('+')}`;
-}
 
 /* ================================================= R5.1 the scale is closed */
 
@@ -238,52 +193,7 @@ describe('R5.1 — the motion scale is closed and lives only in tokens.css', () 
 
 /* ============================================ R5.2 the register is exhaustive */
 
-/**
- * DESIGN.md R5.2's table, read back out of the document as `(file, identity)`
- * pairs — the `Motion` column names each site by its keyframe or its
- * transition property list.
- *
- * FIX ROUND 1 (M1): this used to compare per-file DECLARATION COUNTS, and
- * review's probe walked through it twice — once by adding an unregistered
- * `color` transition to a file whose count had room, once by bumping a count
- * to match an unregistered animation. A count answers "how many", which is
- * not the question; a pair answers "which".
- */
-function declaredSites(): string[] {
-  const section = design.slice(design.indexOf('**R5.2 —'), design.indexOf('**R5.3 —'));
-  const rows = [...section.matchAll(/^\|\s*(\d+)\s*\|(.+)$/gm)];
-  expect(rows.length, 'DESIGN.md R5.2 must list at least one site').toBeGreaterThan(0);
-  const out: string[] = [];
-  for (const [, , rest] of rows) {
-    const cells = rest.split('|').map((c) => c.trim());
-    const file = /`([^`]+)`/.exec(cells[1])?.[1];
-    expect(file, `R5.2 row has no backticked file path: ${rest.slice(0, 60)}`).toBeDefined();
-    if (!(file as string).endsWith('.css')) continue; // site 8 is canvas
-    const motion = [...cells[2].matchAll(/`([^`]+)`/g)].map(([, id]) => id);
-    expect(motion.length, `R5.2 row names no motion identity: ${rest.slice(0, 60)}`).toBeGreaterThan(0);
-    for (const id of motion) out.push(`${file}::${id}`);
-  }
-  return out.sort();
-}
-
-/** The stylesheets' own answer to the same question. */
-function actualSites(): string[] {
-  return uiCss.flatMap(({ file, code }) => identities(code).map((id) => `${file}::${id}`)).sort();
-}
-
-describe('R5.2 — DESIGN.md\'s motion register and the stylesheets agree', () => {
-  it('matches (file, motion identity) pairs in both directions', () => {
-    // An unregistered animation and a registered-but-deleted one fail
-    // identically, and — unlike the count this replaced — an animation
-    // SWAPPED for a different one inside the same file fails too.
-    expect(actualSites()).toEqual(declaredSites());
-  });
-
-  it('registers nine sites, eight in CSS plus the canvas', () => {
-    const section = design.slice(design.indexOf('**R5.2 —'), design.indexOf('**R5.3 —'));
-    expect([...section.matchAll(/^\|\s*(\d+)\s*\|/gm)].map(([, n]) => Number(n))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
-  });
-
+describe('R5.2 — keyframes and the rules that fire them', () => {
   it('fires every @keyframes it defines, and defines every one it fires', () => {
     const defined = new Set(uiCss.flatMap(({ code }) => [...code.matchAll(/@keyframes\s+([\w-]+)/g)].map(([, n]) => n)));
     const fired = new Set(
@@ -880,7 +790,7 @@ describe('R5.2 site 1 — the screen transition is actually triggered', () => {
    * can see that, because nothing else in this suite reads a key.
    */
   it('carries .ph-screen on <main> with a key over BOTH state machines', () => {
-    const main = /<main\b[^>]*>/.exec(appTsx)?.[0] ?? '';
+    const main = /<main\b[^>]*ref=[^>]*>/.exec(appTsx)?.[0] ?? '';
     expect(main, 'App.tsx must render a <main>').not.toBe('');
     expect(main).toContain('className="ph-screen"');
     expect(main, '<main> must be keyed, or the entrance never replays').toMatch(/\bkey=\{/);

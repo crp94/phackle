@@ -75,6 +75,7 @@ function makeFakeClient(): EngineClient {
     init: vi.fn().mockResolvedValue({ scenarioIndex: 0, n: 200 } satisfies InitInfo),
     runSpec: vi.fn().mockResolvedValue(makeResult()),
     extend: vi.fn().mockResolvedValue({ n: 250 } satisfies ExtendInfo),
+    audit: vi.fn().mockRejectedValue(new Error('no audit in this test')),
     reveal: vi.fn().mockResolvedValue(makeRevealPayload()),
     onCrash: vi.fn(),
   };
@@ -392,6 +393,7 @@ describe('App boot wiring', () => {
       init: () => init.promise,
       runSpec: vi.fn().mockResolvedValue(makeResult()),
       extend: vi.fn().mockResolvedValue({ n: 250 } satisfies ExtendInfo),
+      audit: vi.fn().mockRejectedValue(new Error('no audit in this test')),
       reveal: vi.fn().mockResolvedValue(makeRevealPayload()),
       onCrash: vi.fn(),
     };

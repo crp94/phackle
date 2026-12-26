@@ -90,6 +90,7 @@ function makeFakeClient(): EngineClient {
     init: vi.fn().mockResolvedValue({ scenarioIndex: 0, n: 200 } satisfies InitInfo),
     runSpec: vi.fn().mockResolvedValue(makeResult()),
     extend: vi.fn().mockResolvedValue({ n: 250 } satisfies ExtendInfo),
+    audit: vi.fn().mockRejectedValue(new Error('no audit in this test')),
     reveal: vi.fn().mockResolvedValue(makeRevealPayload()),
     onCrash: vi.fn(),
   };
@@ -293,7 +294,7 @@ describe('the mid-play midnight notice (errors.newDay)', () => {
   // for, so "excluded from summary" can never quietly become "excluded from
   // everything".
   it('still fires on every screen where the day CAN still be lost', async () => {
-    for (const midPlay of ['lab', 'prereg', 'published', 'call', 'reveal'] as const) {
+    for (const midPlay of ['lab', 'prereg', 'published', 'audit', 'reveal'] as const) {
       cleanup();
       gameStore.setState({ booted: false, iso: '', screen: 'briefing', error: null });
       mocks.today.value = null;
@@ -308,6 +309,39 @@ describe('the mid-play midnight notice (errors.newDay)', () => {
       expect(notice.textContent, `no notice on '${midPlay}'`).toBe(enCopy['errors.newDay']);
       // And never the control: on these screens a reload throws the day away.
       expect(screen.queryByText(enCopy['errors.reload']), `a reload control appeared on '${midPlay}'`).toBeNull();
+    }
+  });
+
+  it.each([
+    ['a practice run', { practice: true, archive: false }],
+    ['a past day', { practice: true, archive: true }],
+  ])('does not interrupt %s, on the briefing or mid-play', async (_name, flags) => {
+    const { bootedIso } = await bootShell();
+    const client = mocks.createEngineClient.mock.results[0].value as EngineClient;
+    mocks.today.value = tomorrowOf(bootedIso);
+    for (const at of ['briefing', 'lab', 'audit'] as const) {
+      act(() => {
+        gameStore.setState({ ...flags, screen: at });
+      });
+      await returnToTab();
+      expect(screen.queryByTestId('app-new-day-notice'), at).toBeNull();
+      expect(gameStore.getState().iso, at).toBe(bootedIso);
+      expect(gameStore.getState().screen).toBe(at);
+    }
+    expect(client.init).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts the new day as a real one, even when the address says ?practice=1', async () => {
+    window.history.replaceState(null, '', '/?practice=1');
+    try {
+      const { bootedIso } = await bootShell();
+      act(() => gameStore.setState({ practice: false, screen: 'briefing' }));
+      mocks.today.value = tomorrowOf(bootedIso);
+      await returnToTab();
+      await waitFor(() => expect(gameStore.getState().iso).toBe(tomorrowOf(bootedIso)));
+      expect(gameStore.getState().practice).toBe(false);
+    } finally {
+      window.history.replaceState(null, '', '/');
     }
   });
 

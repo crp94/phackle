@@ -73,29 +73,25 @@ describe('Summary — invoice rows sum to the total score (3 scoreDay fixtures)'
   const now = new Date(2026, 7, 10, 20, 0, 0, 0);
 
   const fixtures = [
-    // GR6 §1(f): the parsimony row is scored on distinct outcome families now.
     scoreDay({
       mode: 'hack',
       dayType: 'effect',
       published: true,
-      callCorrect: true,
-      outcomeFamilies: 2,
+      confidence: 0.8,
       stamp: 'REPLICATED',
     }),
     scoreDay({
       mode: 'hack',
       dayType: 'null',
       published: false,
-      callCorrect: true,
-      outcomeFamilies: 1,
+      confidence: 0.35,
       stamp: 'CONFIRMED_NULL',
     }),
     scoreDay({
       mode: 'prereg',
       dayType: 'effect',
       published: true,
-      callCorrect: null,
-      outcomeFamilies: 1,
+      confidence: null,
       stamp: 'REPLICATED',
       preregSig: true,
     }),
@@ -143,7 +139,7 @@ describe('Summary — streak strip and countdown', () => {
     render(
       <Summary
         t={t}
-        breakdown={[['summary.breakdownCallCorrect', 100]]}
+        breakdown={[['summary.breakdownAudit', 100]]}
         score={100}
         streak={5}
         now={new Date(2026, 7, 10, 20, 0, 0, 0)}
@@ -158,7 +154,7 @@ describe('Summary — streak strip and countdown', () => {
     render(
       <Summary
         t={t}
-        breakdown={[['summary.breakdownCallCorrect', 100]]}
+        breakdown={[['summary.breakdownAudit', 100]]}
         score={100}
         streak={1}
         now={new Date(2026, 7, 10, 22, 0, 0, 0)}
@@ -178,7 +174,7 @@ describe('Summary — streak strip and countdown', () => {
     render(
       <Summary
         t={t}
-        breakdown={[['summary.breakdownCallCorrect', 100]]}
+        breakdown={[['summary.breakdownAudit', 100]]}
         score={100}
         streak={1}
         now={new Date(2026, 7, 11, 0, 5, 0, 0)}
@@ -206,7 +202,7 @@ describe('Summary — streak strip and countdown', () => {
     render(
       <Summary
         t={t}
-        breakdown={[['summary.breakdownCallCorrect', 100]]}
+        breakdown={[['summary.breakdownAudit', 100]]}
         score={100}
         streak={1}
         now={new Date(2026, 7, 11, 0, 5, 0, 0)}
@@ -229,7 +225,7 @@ describe('Summary — streak strip and countdown', () => {
     render(
       <Summary
         t={t}
-        breakdown={[['summary.breakdownCallCorrect', 100]]}
+        breakdown={[['summary.breakdownAudit', 100]]}
         score={100}
         streak={1}
         now={new Date(2026, 7, 11, 0, 5, 0, 0)}
@@ -250,7 +246,7 @@ describe('Summary — streak strip and countdown', () => {
     render(
       <Summary
         t={t}
-        breakdown={[['summary.breakdownCallCorrect', 100]]}
+        breakdown={[['summary.breakdownAudit', 100]]}
         score={100}
         streak={1}
         now={new Date(2026, 7, 10, 22, 0, 0, 0)}
@@ -266,7 +262,7 @@ describe('Summary — streak strip and countdown', () => {
     render(
       <Summary
         t={t}
-        breakdown={[['summary.breakdownCallCorrect', 100]]}
+        breakdown={[['summary.breakdownAudit', 100]]}
         score={100}
         streak={1}
         now={new Date(2026, 7, 10, 22, 0, 0, 0)}
@@ -288,7 +284,7 @@ describe('Summary — share button: navigator.share -> clipboard fallback -> toa
     return render(
       <Summary
         t={t}
-        breakdown={[['summary.breakdownCallCorrect', 100]]}
+        breakdown={[['summary.breakdownAudit', 100]]}
         score={100}
         streak={1}
         now={new Date(2026, 7, 10, 20, 0, 0, 0)}
@@ -389,7 +385,7 @@ describe('Summary — share button: navigator.share -> clipboard fallback -> toa
 describe('Summary — prereg block (gr6-020): gated on the unlock AND on the day still having one to give', () => {
   const props = {
     t,
-    breakdown: [['summary.breakdownCallCorrect', 100]] as [Parameters<typeof t>[0], number][],
+    breakdown: [['summary.breakdownAudit', 100]] as [Parameters<typeof t>[0], number][],
     score: 100,
     streak: 1,
     now: new Date(2026, 7, 10, 20, 0, 0, 0),
@@ -439,8 +435,8 @@ describe('Summary — the career line (gr6-018)', () => {
   const props = {
     t,
     breakdown: [
-      ['summary.breakdownCallIncorrect', 0],
-      ['summary.breakdownParsimony', 0],
+      ['summary.breakdownFalse', 0],
+      ['summary.breakdownAudit', 0],
     ] as [Parameters<typeof t>[0], number][],
     score: 0,
     streak: 1,
@@ -474,8 +470,54 @@ describe('Summary — the career line (gr6-018)', () => {
   it('the modal first day is no longer a one-line table of zeros', () => {
     render(<Summary {...props} career={25} />);
     expect(screen.getAllByTestId('invoice-row-value').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText(t('summary.breakdownParsimony'))).toBeTruthy();
+    expect(screen.getByText(t('summary.breakdownAudit'))).toBeTruthy();
     expect(screen.getByTestId('summary-career')).toBeTruthy();
+  });
+});
+
+describe('Summary: practice and past days', () => {
+  const props = {
+    t,
+    breakdown: [['summary.breakdownAudit', -224]] as [Parameters<typeof t>[0], number][],
+    score: -224,
+    streak: 9,
+    now: new Date(2026, 7, 10, 20, 0, 0, 0),
+    shareText: 'x',
+    preregUnlocked: false,
+    onPlayPractice: vi.fn(),
+    onViewArchive: vi.fn(),
+    onBackToToday: vi.fn(),
+  };
+
+  it('says it does not count, and shows neither streak nor countdown', () => {
+    render(<Summary {...props} practice />);
+    expect(screen.getByTestId('summary-not-counted').textContent).toBe(t('summary.notCounted'));
+    expect(screen.queryByText(t('summary.streak', { n: 9 }))).toBeNull();
+    expect(screen.queryByTestId('summary-countdown')).toBeNull();
+    expect(screen.queryByTestId('summary-new-day')).toBeNull();
+  });
+
+  it('offers another puzzle, the past days and the way back', () => {
+    render(<Summary {...props} practice />);
+    expect(screen.getByTestId('summary-practice-action').textContent).toBe(t('summary.playAnother'));
+    fireEvent.click(screen.getByTestId('summary-practice-action'));
+    fireEvent.click(screen.getByTestId('summary-archive-action'));
+    fireEvent.click(screen.getByTestId('summary-today-action'));
+    expect(props.onPlayPractice).toHaveBeenCalledTimes(1);
+    expect(props.onViewArchive).toHaveBeenCalledTimes(1);
+    expect(props.onBackToToday).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers practice after the daily puzzle, with no way back to where you are', () => {
+    render(<Summary {...props} />);
+    expect(screen.getByTestId('summary-practice-action').textContent).toBe(t('summary.playPractice'));
+    expect(screen.queryByTestId('summary-today-action')).toBeNull();
+  });
+
+  it('prints losses with a real minus sign', () => {
+    render(<Summary {...props} />);
+    expect(screen.getByTestId('invoice-row-value').textContent).toBe('\u2212224');
+    expect(screen.getByText(t('summary.score', { score: '\u2212224' }))).toBeTruthy();
   });
 });
 
@@ -484,7 +526,7 @@ describe('Summary — the career line (gr6-018)', () => {
 describe('Summary — the "your stats" action (gr6-062)', () => {
   const props = {
     t,
-    breakdown: [['summary.breakdownCallCorrect', 100]] as [Parameters<typeof t>[0], number][],
+    breakdown: [['summary.breakdownAudit', 100]] as [Parameters<typeof t>[0], number][],
     score: 100,
     streak: 1,
     now: new Date(2026, 7, 10, 20, 0, 0, 0),
@@ -548,7 +590,7 @@ describe('persistAndComputeSummary — scoring, streak-inclusive-of-today, persi
       puzzleNumber: 3,
       forks: 2,
       published: true,
-      call: 'real',
+      confidence: 0.9,
       dayType: 'effect',
       stamp: 'REPLICATED',
       log: [],
@@ -569,7 +611,7 @@ describe('persistAndComputeSummary — scoring, streak-inclusive-of-today, persi
       puzzleNumber: 1,
       forks: 0,
       published: true,
-      call: 'real',
+      confidence: 0.9,
       dayType: 'effect',
       stamp: 'REPLICATED',
       log: [],
@@ -581,10 +623,7 @@ describe('persistAndComputeSummary — scoring, streak-inclusive-of-today, persi
       mode: 'hack',
       dayType: 'effect',
       published: true,
-      callCorrect: true,
-      // The call above passed `log: []`, so §1(f)'s family count is 0 — which
-      // is exactly the shape scoring.ts clamps rather than paying a bonus for.
-      outcomeFamilies: 0,
+      confidence: 0.9,
       stamp: 'REPLICATED',
     });
     expect(result.score).toBe(expected.score);
@@ -598,7 +637,7 @@ describe('persistAndComputeSummary — scoring, streak-inclusive-of-today, persi
       puzzleNumber: 1,
       forks: 0,
       published: true,
-      call: 'real',
+      confidence: 0.9,
       dayType: 'effect',
       stamp: 'REPLICATED',
       log: [],
@@ -630,7 +669,7 @@ describe('persistAndComputeSummary — scoring, streak-inclusive-of-today, persi
       // An abandon, a correct "noise" call, an honest verdict: the
       // honest day, in full. Nothing here unlocks a single achievement.
       published: false,
-      call: 'noise',
+      confidence: 0.1,
       dayType: 'null',
       stamp: 'CONFIRMED_NULL',
       log: [],
@@ -650,7 +689,7 @@ describe('persistAndComputeSummary — scoring, streak-inclusive-of-today, persi
       puzzleNumber: 2,
       forks: 0,
       published: false,
-      call: 'noise',
+      confidence: 0.1,
       dayType: 'null',
       stamp: 'CONFIRMED_NULL',
       log: [],
@@ -673,7 +712,7 @@ describe('persistAndComputeSummary — scoring, streak-inclusive-of-today, persi
       puzzleNumber: 1,
       forks: 0,
       published: false,
-      call: 'noise',
+      confidence: 0.1,
       dayType: 'null',
       stamp: 'CONFIRMED_NULL',
       log: [],
@@ -691,7 +730,7 @@ describe('persistAndComputeSummary — scoring, streak-inclusive-of-today, persi
       puzzleNumber: 2,
       forks: 0,
       published: false,
-      call: 'noise',
+      confidence: 0.1,
       dayType: 'null',
       stamp: 'CONFIRMED_NULL',
       log: [],
@@ -708,7 +747,7 @@ describe('persistAndComputeSummary — scoring, streak-inclusive-of-today, persi
       puzzleNumber: 3,
       forks: 0,
       published: false,
-      call: 'noise',
+      confidence: 0.1,
       dayType: 'null',
       stamp: 'CONFIRMED_NULL',
       log: [],
@@ -726,7 +765,7 @@ describe('persistAndComputeSummary — scoring, streak-inclusive-of-today, persi
       puzzleNumber: 7,
       forks: 0,
       published: true,
-      call: 'real',
+      confidence: 0.9,
       dayType: 'effect',
       stamp: 'REPLICATED',
       log: [],
@@ -753,7 +792,7 @@ describe('persistAndComputeSummary — scoring, streak-inclusive-of-today, persi
       puzzleNumber: 1,
       forks: 3,
       published: true,
-      call: 'real' as const,
+      confidence: 0.9,
       dayType: 'effect' as const,
       stamp: 'REPLICATED' as const,
       log: [],
@@ -788,7 +827,7 @@ describe('persistAndComputeSummary — scoring, streak-inclusive-of-today, persi
       puzzleNumber: 1,
       forks: 0,
       published: true,
-      call: null,
+      confidence: null,
       dayType: 'effect' as const,
       stamp: 'REPLICATED' as const,
       log: [],
@@ -796,7 +835,7 @@ describe('persistAndComputeSummary — scoring, streak-inclusive-of-today, persi
       puzzleIso: '2026-08-10',
       resultLog: [],
     };
-    persistAndComputeSummary({ ...base, mode: 'hack', call: 'real', practice: false });
+    persistAndComputeSummary({ ...base, mode: 'hack', confidence: 0.9, practice: false });
     persistAndComputeSummary({ ...base, mode: 'prereg', practice: false });
 
     const saved = JSON.parse(window.localStorage.getItem('phackle.v1') ?? '{}');
@@ -824,6 +863,7 @@ describe('persistAndComputeSummary — scoring, streak-inclusive-of-today, persi
 function makeFakeClient(): EngineClient {
   return {
     init: vi.fn().mockResolvedValue({ scenarioIndex: 0, n: 200 }),
+    audit: vi.fn(),
     runSpec: vi.fn().mockResolvedValue({
       spec: DEFAULT_SPEC,
       n: 200,
@@ -857,7 +897,7 @@ function makeFakeClient(): EngineClient {
 /** Drives the REAL store singleton (via useGameStore) through the exact
  * sequence tests/game/store.test.ts uses to reach 'summary': boot (with a
  * fake client) -> openData -> submit (boot's own prefetched result is
- * p=0.02, valid) -> makeCall('real') -> finishReveal. Calls `onReady` once
+ * p=0.02, valid) -> makeCall(0.9) -> finishReveal. Calls `onReady` once
  * `screen` is actually 'summary'. `practice` (T30 addition, defaults false —
  * every existing call site is unaffected) drives boot's own practice flag,
  * for the "practice never persists achievements" case. */
@@ -865,6 +905,7 @@ function DriveToSummary({ onReady, practice = false }: { onReady: () => void; pr
   const boot = useGameStore((s) => s.boot);
   const openData = useGameStore((s) => s.openData);
   const submit = useGameStore((s) => s.submit);
+  const openAudit = useGameStore((s) => s.openAudit);
   const makeCall = useGameStore((s) => s.makeCall);
   const finishReveal = useGameStore((s) => s.finishReveal);
   const screen = useGameStore((s) => s.screen);
@@ -878,7 +919,8 @@ function DriveToSummary({ onReady, practice = false }: { onReady: () => void; pr
       openData();
       await submit();
       if (cancelled) return;
-      await makeCall('real');
+      openAudit();
+      await makeCall(0.9);
       if (cancelled) return;
       finishReveal();
     })();
@@ -1201,7 +1243,7 @@ function renderWithUnlocks(unlocked: UnlockedAchievement[]) {
   return render(
     <Summary
       t={t}
-      breakdown={[['summary.breakdownCallCorrect', 100]]}
+      breakdown={[['summary.breakdownAudit', 100]]}
       score={100}
       streak={1}
       now={new Date(2026, 7, 10, 20, 0, 0, 0)}
@@ -1237,7 +1279,7 @@ describe('Summary — the unlock block renders iff something was unlocked today'
     render(
       <Summary
         t={t}
-        breakdown={[['summary.breakdownCallCorrect', 100]]}
+        breakdown={[['summary.breakdownAudit', 100]]}
         score={100}
         streak={1}
         now={new Date(2026, 7, 10, 20, 0, 0, 0)}
@@ -1378,7 +1420,7 @@ describe('persistAndComputeSummary — unlockedToday is returned from the SAME c
       puzzleNumber: 1,
       forks: 0,
       published: true,
-      call: 'real' as const,
+      confidence: 0.9,
       dayType: 'effect' as const,
       stamp: 'REPLICATED' as const,
       log: submitLog({ ...DEFAULT_SPEC, exclusion: 'z2' as const }),
@@ -1409,7 +1451,7 @@ describe('persistAndComputeSummary — unlockedToday is returned from the SAME c
       puzzleNumber: 1,
       forks: 0,
       published: true,
-      call: 'real',
+      confidence: 0.9,
       dayType: 'effect',
       stamp: 'REPLICATED',
       log: submitLog({ ...DEFAULT_SPEC, exclusion: 'z2' }),
@@ -1427,7 +1469,7 @@ describe('persistAndComputeSummary — unlockedToday is returned from the SAME c
       puzzleNumber: 1,
       forks: 0,
       published: true,
-      call: null,
+      confidence: null,
       dayType: 'effect',
       stamp: 'REPLICATED',
       log: submitLog({ ...DEFAULT_SPEC, exclusion: 'z2' }),
@@ -1475,7 +1517,7 @@ describe('SummaryScreen — the day that earns an award shows it, and only that 
     ]);
   });
 
-  it('shows nothing on a later re-visit of the same day, while the upsell it earned stays (nav path)', async () => {
+  it('keeps the finished day as it was after a visit to another page, saving nothing twice', async () => {
     const ready = vi.fn();
     const harness = render(
       <LocaleProvider>
@@ -1500,9 +1542,7 @@ describe('SummaryScreen — the day that earns an award shows it, and only that 
       </LocaleProvider>
     );
     await waitFor(() => expect(screen.getByText(t('summary.invoiceTitle'))).toBeTruthy());
-    expect(screen.queryAllByTestId('unlock-item')).toEqual([]);
-    expect(screen.queryByText(t('summary.unlockedToday'))).toBeNull();
-    // The achievement itself is untouched — only the CEREMONY is once.
+    expect(screen.getAllByTestId('unlock-item')).toHaveLength(2);
     expect(screen.getByText(t('summary.preregUpsell'))).toBeTruthy();
     const saved = JSON.parse(window.localStorage.getItem('phackle.v1') ?? '{}');
     expect(saved.achievements.first_retraction).toBe('2026-08-10');
@@ -1537,7 +1577,7 @@ describe('SummaryScreen — the stats route comes from the shell context (gr6-06
     const viewStats = vi.fn();
     render(
       <LocaleProvider>
-        <AppNavContext.Provider value={{ viewStats }}>
+        <AppNavContext.Provider value={{ viewStats, viewArchive: vi.fn(), playPractice: vi.fn(), playDay: vi.fn(), playToday: vi.fn() }}>
           <SummaryScreen />
         </AppNavContext.Provider>
       </LocaleProvider>

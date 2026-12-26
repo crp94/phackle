@@ -8,14 +8,7 @@
 // useGameStore) purely so tests can seed an isolated fake store instead of
 // touching that real singleton -- see tests/ui/published.test.tsx's
 // makeFakeStoreHook.
-//
-// gr6-083 retired this file's second seam, a dynamic `import('./registry')`
-// written when registry.ts did not yet exist in this task's worktree. It
-// exists now, it is in the initial graph anyway (ScreenRouter imports it to
-// pick the current screen), and the indirection bought nothing while costing
-// an empty first commit and a double focus move per open. The Call screen is
-// a plain static import; `callScreen` keeps the injectable seam.
-import { useEffect, useRef, useState, type ComponentType, type KeyboardEvent } from 'react';
+import { useState } from 'react';
 import { useLocale } from '../../i18n/LocaleProvider';
 import { useGameStore, type UseGameStore } from '../../game/store';
 import { isoFromPuzzleNumber } from '../../game/puzzleDate';
@@ -26,6 +19,7 @@ import {
   confettiParticlesForTier,
   egregiousnessTierFromSpec,
   fakeDoi,
+  headlineFits,
   pickJournal,
   pressForDay,
   substituteEffect,
@@ -33,23 +27,12 @@ import {
 import type { PressBlurb } from '../../content/types';
 import type { CopyKey } from '../../content/en/copy';
 import { issueLabel } from '../masthead';
+import { bracketUnit, typographicMinus } from '../format';
+import { SUBGROUP_LABEL } from '../components/SpecControls';
 import { JournalCover } from '../components/JournalCover';
 import { ConfettiLayer } from '../components/ConfettiLayer';
 import { staggerStyle, useEnterOnce } from '../hooks/useEnterOnce';
-import { Call, CALL_PROMPT_ID } from './Call';
 import './Published.css';
-
-/** gr6-082 (finished): this type used to be re-declared here, character-
- * identical to `store.ts`'s own. One name, one file. */
-export type CallScreenComponent = ComponentType<Record<string, never>>;
-/** Retained spelling for the existing consumers of the seam's type name. */
-export type LazyScreenComponent = CallScreenComponent;
-
-const FOCUSABLE_SELECTOR = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
-
-function getFocusableElements(container: HTMLElement): HTMLElement[] {
-  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
-}
 
 // R5.4 fixes this at 3000ms; ConfettiLayer's own reduced-motion gate already
 // fully covers R5.6's actual risk (skips the canvas + calls onDone
@@ -154,25 +137,9 @@ export interface PublishedProps {
    * isolated `createGameStore()` instance instead (never the real
    * singleton) -- see this file's own header comment. */
   useStore?: UseGameStore;
-  /** gr6-083 — the seam stays, and it is SYNCHRONOUS now.
-   *
-   * This used to be `loadCallScreen?: () => Promise<…>`, a dynamic
-   * `import('./registry')` that could not split anything: `registry.ts` is
-   * reachable from the app's very first render (ScreenRouter imports it to
-   * pick the current screen), so the "lazy" chunk was already in the initial
-   * graph and the import saved zero bytes. What it did cost was two renders
-   * per open — the overlay committed EMPTY, took focus on its own container,
-   * then re-rendered with the call screen and took focus a second time — and
-   * a real 404 in production the first time the specifier was not analyzable
-   * (T29 found it; see this file's history). A static import has none of
-   * that and no cycle: registry -> Published -> Call, and registry -> Call.
-   *
-   * Tests inject a stand-in component through this prop exactly as they used
-   * to inject a loader for one. */
-  callScreen?: CallScreenComponent;
 }
 
-export function Published({ useStore = useGameStore, callScreen: CallScreen = Call }: PublishedProps = {}) {
+export function Published({ useStore = useGameStore }: PublishedProps = {}) {
   const { content, t } = useLocale();
   const result = useStore((s) => s.result);
   const scenarioIndex = useStore((s) => s.scenarioIndex);
@@ -180,90 +147,10 @@ export function Published({ useStore = useGameStore, callScreen: CallScreen = Ca
   // gr6-021/gr6-022: read for the DOI's issue label below — a practice day
   // has no issue number to register.
   const practice = useStore((s) => s.practice);
+  const archive = useStore((s) => s.archive);
 
   const [confettiDone, setConfettiDone] = useState(false);
-  const [callOpen, setCallOpen] = useState(false);
-  const overlayRef = useRef<HTMLDivElement | null>(null);
-  // T22: where focus goes back to when the overlay is dismissed — the button
-  // that opened it, which is the only place a returning player is not lost.
-  const ctaRef = useRef<HTMLButtonElement | null>(null);
-
-  // Moves focus into the overlay the moment it opens. gr6-083: ONE move, not
-  // two — the call screen is rendered synchronously with the overlay now, so
-  // its first option button already exists on this commit. (The container
-  // fallback stays for the degenerate case of an overlay with nothing
-  // focusable in it; `tabIndex={-1}` below is what makes it focusable.)
-  useEffect(() => {
-    if (!callOpen) return;
-    const container = overlayRef.current;
-    if (!container) return;
-    const focusable = getFocusableElements(container);
-    (focusable[0] ?? container).focus();
-  }, [callOpen]);
-
-  /**
-   * gr6-014 — THE PAGE BEHIND A MODAL DOES NOT SCROLL.
-   *
-   * Measured before this: with the overlay up, `window.scrollTo(0, 250)`
-   * moved the document from 0 to 250 and the dimmed cover slid underneath the
-   * dialog. `inert` on the cover (below) removes it from focus and hit
-   * testing, but it says nothing about the SCROLLING element — a wheel, a
-   * two-finger swipe or a spacebar over the scrim all still drove the page,
-   * and on a phone the overlay's own `overflow-y: auto` competes with it for
-   * the same gesture.
-   *
-   * `overflow: hidden` on the documentElement is the whole fix: it is the
-   * scrolling element in this app (App.css's `.ph-app` is a plain block, and
-   * nothing between it and the viewport establishes a scroll container). The
-   * previous value is captured and put back rather than assumed empty, and
-   * the cleanup runs on close AND on unmount — which is the case
-   * `closeCall`'s own edge-guarded restore effect cannot cover, because the
-   * component can leave the tree with the overlay still open (store.makeCall
-   * resolving swaps the screen to 'reveal' underneath it).
-   */
-  useEffect(() => {
-    if (!callOpen) return undefined;
-    const scroller = document.documentElement;
-    const previous = scroller.style.overflow;
-    scroller.style.overflow = 'hidden';
-    return () => {
-      scroller.style.overflow = previous;
-    };
-  }, [callOpen]);
-
-  // T22 FIX ROUND 1 (review I1) -- RESTORING focus has to wait for the commit,
-  // and the first version of this did not.
-  //
-  // THE BUG. `closeCall` used to call `ctaRef.current.focus()` on the line
-  // after `setCallOpen(false)`. React had not committed yet at that point, so
-  // the cover still carried `inert` -- and an element inside an inert subtree
-  // cannot take focus at all. The call was a silent no-op. Measured in real
-  // Chrome: after Escape, document.activeElement was <body> at +0ms AND at
-  // +1200ms; the next Tab went to the browser's own chrome and the one after
-  // that to the header's first stop, so a keyboard player who looked at the
-  // call and backed out had to walk all nine header stops to get back to the
-  // button they had just left. Control experiment, same page: focus() on the
-  // CTA while the cover was inert -> did not become activeElement; the same
-  // call with the attribute removed first -> did. My own jsdom test could not
-  // see any of it, because jsdom does not implement inert's focus blocking, so
-  // an outcome assertion there passes whether the ordering is right or wrong.
-  //
-  // THE FIX. Restore from an effect keyed on `callOpen`, which React runs
-  // AFTER the commit that removes `inert` from the cover -- so the element is
-  // focusable by the time anything tries to focus it. `wasOpenRef` is what
-  // keeps this from being an on-mount focus steal: it only fires on a genuine
-  // open -> closed edge, never on the first render (where callOpen is already
-  // false) and never on a re-render that did not close anything.
-  const wasCallOpenRef = useRef(false);
-  useEffect(() => {
-    if (callOpen) {
-      wasCallOpenRef.current = true;
-      return;
-    }
-    if (!wasCallOpenRef.current) return;
-    wasCallOpenRef.current = false;
-    ctaRef.current?.focus();
-  }, [callOpen]);
+  const openAudit = useStore((s) => s.openAudit);
 
   // Behind the app-level loading gate (src/ui/App.tsx never mounts a screen
   // until content resolves) -- this narrows the type and is a safety net,
@@ -277,13 +164,30 @@ export function Published({ useStore = useGameStore, callScreen: CallScreen = Ca
   // submit() guard), but the type is nullable -- defend anyway rather than
   // trust a guard this file doesn't own.
   const beta = result?.beta ?? 0;
-  const headline = substituteEffect(scenario.headline, beta);
+  const outcome = result?.spec.outcome ?? 0;
+  // The scenario's own headline is about ONE outcome, going up. For any other
+  // finding, a headline (and clippings) that say what was actually published.
+  const fits = headlineFits(scenario.id, outcome, beta);
+  const headline = fits
+    ? substituteEffect(scenario.headline, beta)
+    : t(beta > 0 ? 'published.headlineHigher' : 'published.headlineLower', {
+        outcome: scenario.outcomeLabels[outcome],
+        treatment: scenario.treatmentLabel,
+      });
+  const finding = result
+    ? [
+        `${scenario.outcomeLabels[outcome]}: ${beta > 0 ? '+' : ''}${typographicMinus(beta.toFixed(2))} ${
+          result.spec.transform === 'log1p' ? t('lab.logUnit') : bracketUnit(scenario.outcomeUnits[outcome])
+        }`,
+        t(SUBGROUP_LABEL[result.spec.subgroup]),
+      ].join(' · ')
+    : null;
   const journal = pickJournal(scenario.journalTags, iso).name;
   // gr6-021: the issue LABEL, not the raw number — a practice day prints an
   // em dash here exactly as it does in the masthead (src/ui/masthead.ts), so
   // the cover can never carry `10.1337/phk.-3`, and a `?practice=1` run can
   // never be mistaken for the real issue it borrows its date from.
-  const doi = fakeDoi(issueLabel(puzzleNumberValue, practice));
+  const doi = fakeDoi(issueLabel(puzzleNumberValue, practice && !archive));
   const authors = t('published.authors');
   // Master spec §2.8: "Published (flavor 'career points', separate cosmetic
   // counter) -> +25 career", unconditional on the call's own correctness --
@@ -319,57 +223,8 @@ export function Published({ useStore = useGameStore, callScreen: CallScreen = Ca
   // [INTERIM] source-scanning tests in tests/game/published.test.ts that
   // bridged the gap are deleted in this same commit, per their own stated
   // retirement condition.
-  const [card1, card2, chyron = null] = pressForDay(content.press, tier, scenario.id, iso);
-
-  function handleFaceTruth() {
-    setCallOpen(true);
-  }
-
-  /** T22 — WCAG 2.1.2. The overlay traps Tab between the two call cards (see
-   * below), and until this task it had no keyboard exit at all: a keyboard
-   * player who opened "Face the truth" to look could not get back out to the
-   * cover, the header, the theme toggle or anything else without committing
-   * to a verdict. Reproduced in real Chrome — Escape did nothing and the
-   * overlay stayed up. A trap with no exit is a trap.
-   *
-   * Closing is a pure UI retreat: `callOpen` is this component's own state,
-   * the store is untouched (store.makeCall is still the only thing that ever
-   * asks the worker for the truth — see Call.tsx's spoiler-safety note), and
-   * the cover behind is a legitimate place to stand.
-   *
-   * Focus goes back to the button that opened it, as a dismissed modal must —
-   * but NOT from here. Restoring focus synchronously on this line is exactly
-   * the review-I1 bug: the cover is still `inert` until React commits, and
-   * nothing inside an inert subtree can be focused. The restore lives in the
-   * `callOpen` effect above, which runs after that commit. */
-  function closeCall() {
-    setCallOpen(false);
-  }
-
-  function handleOverlayKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    if (e.key === 'Escape') {
-      e.stopPropagation();
-      closeCall();
-      return;
-    }
-    if (e.key !== 'Tab') return;
-    const container = overlayRef.current;
-    if (!container) return;
-    const focusable = getFocusableElements(container);
-    if (focusable.length === 0) {
-      e.preventDefault();
-      return;
-    }
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
-  }
+  const press = fits ? content.press : content.press.filter((b) => !b.scenarioIds?.length);
+  const [card1, card2, chyron = null] = pressForDay(press, tier, scenario.id, iso);
 
   return (
     <div className="ph-published">
@@ -380,15 +235,8 @@ export function Published({ useStore = useGameStore, callScreen: CallScreen = Ca
           onDone={() => setConfettiDone(true)}
         />
       )}
-      {/* R4.2's sanctioned overlay treatment: `inert` removes the cover from
-          focus/hit-testing and `aria-hidden` removes it from the
-          accessibility tree while the call overlay is up (R6.3: also
-          non-interactive, not just visually dim) -- the VISUAL dimming
-          itself is the .ph-call-overlay's own var(--scrim) backdrop
-          (registered derived colour, DESIGN.md §0/R1.3a/R4.2), rendered on
-          top and covering this cover, not a class/opacity change here. */}
-      <div className="ph-published__cover" aria-hidden={callOpen || undefined} inert={callOpen}>
-        <JournalCover journal={journal} headline={headline} authors={authors} doi={doi} tier={tier} />
+      <div className="ph-published__cover">
+        <JournalCover journal={journal} headline={headline} authors={authors} doi={doi} tier={tier} finding={finding} />
         {/* R1.6: the one place --hack-gold-ink paints characters (confetti's
             marks use plain --hack-gold instead -- see ConfettiLayer). */}
         <p className="ph-published__career">{careerPoints}</p>
@@ -403,31 +251,10 @@ export function Published({ useStore = useGameStore, callScreen: CallScreen = Ca
           <PressCard blurb={card2} t={t} index={1} />
         </ul>
         {chyron && <ChyronBar blurb={chyron} t={t} index={2} />}
-        <button type="button" className="ph-published__cta ph-focusable ph-label" ref={ctaRef} onClick={handleFaceTruth}>
+        <button type="button" className="ph-published__cta ph-focusable ph-label" onClick={openAudit}>
           {t('published.faceTruth')}
         </button>
       </div>
-      {/* gr6-015 — the dialog is named by its QUESTION, not by its eyebrow.
-          `aria-label={t('call.title')}` announced this modal as "Before you
-          see the reveal…", an ellipsis fragment that names nothing; the
-          question one line below it ("Is this finding real?") is the actual
-          name, and `aria-labelledby` pointing at Call's own <h1> is how a
-          dialog is supposed to get it. The id resolves synchronously because
-          gr6-083 made the call screen a static import — the h1 is in the same
-          commit as this attribute, never one render later. */}
-      {callOpen && (
-        <div
-          className="ph-call-overlay ph-focusable"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={CALL_PROMPT_ID}
-          ref={overlayRef}
-          tabIndex={-1}
-          onKeyDown={handleOverlayKeyDown}
-        >
-          <CallScreen />
-        </div>
-      )}
     </div>
   );
 }

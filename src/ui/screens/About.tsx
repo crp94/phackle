@@ -69,6 +69,7 @@ export function About({ t, version, glossary, onClose }: AboutProps) {
           W2's, documented in the CopyKey union beside the four keys. */}
       <h2 className="ph-about__subtitle">{t('about.sectionHowItWorks')}</h2>
       <p className="ph-about__prose">{t('about.mechanism')}</p>
+      <p className="ph-about__prose">{t('about.audit')}</p>
       <p className="ph-about__prose">{t('about.frozenFork')}</p>
 
       <h2 className="ph-about__subtitle">{t('about.sectionNotReal')}</h2>

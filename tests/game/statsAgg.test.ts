@@ -4,7 +4,7 @@
 // same as storage.test.ts's own streakAfter suite (no localStorage touched
 // here; that lives in storage.ts, not this module).
 import { describe, expect, it } from 'vitest';
-import { modeSuccessRate, recordsForMode, rollingCallAccuracy, type ModeHistory } from '../../src/game/statsAgg';
+import { calibrationBins, modeSuccessRate, recordsForMode, rollingCallAccuracy, type ModeHistory } from '../../src/game/statsAgg';
 import type { DayRecord } from '../../src/engine/types';
 
 function day(overrides: Partial<DayRecord> = {}): DayRecord {
@@ -156,5 +156,56 @@ describe('modeSuccessRate — fraction of days that ended published/replicated, 
   it('is 0 when every day reported nothing, whichever honest verdict it earned', () => {
     const records = [day({ stamp: 'CONFIRMED_NULL' }), day({ stamp: 'MISSED_DISCOVERY' })];
     expect(modeSuccessRate(records)).toBe(0);
+  });
+});
+
+describe('calibrationBins', () => {
+  const history = (days: [number, boolean][]): ModeHistory =>
+    Object.fromEntries(
+      days.map(([confidence, claimTrue], i) => [
+        `2026-09-${String(i + 1).padStart(2, '0')}`,
+        { hack: day({ confidence, claimTrue }) },
+      ])
+    );
+
+  it.each([
+    [0, 0],
+    [0.15, 0],
+    [0.2, 20],
+    [0.35, 20],
+    [0.4, 40],
+    [0.6, 60],
+    [0.8, 80],
+    [1, 80],
+  ])('puts a confidence of %s in the bin starting at %i%%', (confidence, lo) => {
+    expect(calibrationBins(history([[confidence, true]]))).toEqual([
+      { lo, hi: lo + 20, said: confidence, real: 1, hits: 1, n: 1 },
+    ]);
+  });
+
+  it('averages each bin and leaves empty ones out', () => {
+    const bins = calibrationBins(
+      history([
+        [0.1, false],
+        [0.9, true],
+        [0.8, false],
+      ])
+    );
+    expect(bins.map(({ lo, hi, n, hits }) => ({ lo, hi, n, hits }))).toEqual([
+      { lo: 0, hi: 20, n: 1, hits: 0 },
+      { lo: 80, hi: 100, n: 2, hits: 1 },
+    ]);
+    expect(bins[1].said).toBeCloseTo(0.85);
+    expect(bins[1].real).toBe(0.5);
+  });
+
+  it('ignores records without a confidence, and prereg days', () => {
+    expect(calibrationBins({})).toEqual([]);
+    expect(
+      calibrationBins({
+        '2026-09-01': { hack: day({ callCorrect: true }) },
+        '2026-09-02': { prereg: day({ mode: 'prereg', confidence: 0.9, claimTrue: true }) },
+      })
+    ).toEqual([]);
   });
 });

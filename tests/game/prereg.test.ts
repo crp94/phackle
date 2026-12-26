@@ -75,6 +75,7 @@ function makeFakeClient(): EngineClient {
     runSpec: vi.fn().mockResolvedValue(makeResult()),
     extend,
     reveal: vi.fn().mockResolvedValue(makeRevealPayload()),
+    audit: vi.fn(),
     onCrash: vi.fn(),
   };
 }
@@ -392,7 +393,7 @@ describe('§2.8 prereg scoring rows — end-to-end through the real store + pers
       puzzleNumber: s.puzzleNumber,
       forks: s.forks,
       published: s.published !== null,
-      call: s.call,
+      confidence: s.confidence,
       dayType: s.reveal!.dayType,
       stamp: s.reveal!.stamp,
       log: s.log,
@@ -413,7 +414,7 @@ describe('§2.8 prereg scoring rows — end-to-end through the real store + pers
       puzzleNumber: s.puzzleNumber,
       forks: s.forks,
       published: s.published !== null,
-      call: s.call,
+      confidence: s.confidence,
       dayType: s.reveal!.dayType,
       stamp: s.reveal!.stamp,
       log: s.log,
@@ -437,7 +438,7 @@ describe('§2.8 prereg scoring rows — end-to-end through the real store + pers
       puzzleNumber: s.puzzleNumber,
       forks: s.forks,
       published: s.published !== null,
-      call: s.call,
+      confidence: s.confidence,
       dayType: s.reveal!.dayType,
       stamp: s.reveal!.stamp,
       log: s.log,
@@ -458,7 +459,7 @@ describe('§2.8 prereg scoring rows — end-to-end through the real store + pers
       puzzleNumber: s.puzzleNumber,
       forks: s.forks,
       published: s.published !== null,
-      call: s.call,
+      confidence: s.confidence,
       dayType: s.reveal!.dayType,
       stamp: s.reveal!.stamp,
       log: s.log,
@@ -506,7 +507,7 @@ describe('share — 🧾 prefix (T13\'s pipeline, fired by a real mode:"prereg" 
       puzzleNumber: s.puzzleNumber,
       forks: s.forks,
       published: s.published !== null,
-      call: s.call,
+      confidence: s.confidence,
       dayType: s.reveal!.dayType,
       stamp: s.reveal!.stamp,
       log: s.log,
@@ -518,6 +519,7 @@ describe('share — 🧾 prefix (T13\'s pipeline, fired by a real mode:"prereg" 
 
     expect(s.mode).toBe('prereg');
     expect(s.call).toBeNull();
+    expect(s.confidence).toBeNull();
     expect(result.shareText.split('\n')[1]).toBe('🧾 📄');
   });
 });

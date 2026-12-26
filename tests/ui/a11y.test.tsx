@@ -22,20 +22,17 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor, act, within } from '@testing-library/react';
-import { useStore as zustandUseStore } from 'zustand/react';
 import { LocaleProvider } from '../../src/i18n/LocaleProvider';
 import App from '../../src/ui/App';
 import { ScreenRouter } from '../../src/ui/ScreenRouter';
 import { Reveal } from '../../src/ui/screens/Reveal';
-import { Published } from '../../src/ui/screens/Published';
-import type { CallScreenComponent } from '../../src/ui/screens/Published';
 import { Stats } from '../../src/ui/screens/Stats';
 import { LEGEND_ENTRIES } from '../../src/ui/screens/Legend';
 import { Summary } from '../../src/ui/screens/Summary';
 import { PValueDial } from '../../src/ui/components/PValueDial';
 import { ForkTrail } from '../../src/ui/components/ForkTrail';
 import { SpecCurve } from '../../src/ui/charts/SpecCurve';
-import { createGameStore, gameStore, useGameStore, DEFAULT_SPEC, type GameStore } from '../../src/game/store';
+import { gameStore, useGameStore, type GameStore } from '../../src/game/store';
 import { copy } from '../../src/content/en/copy';
 import { content as en } from '../../src/content/en';
 import { t as translate } from '../../src/i18n/t';
@@ -99,6 +96,9 @@ function fakeClient(over: Partial<EngineClient> = {}): EngineClient {
     init: async () => ({ scenarioIndex: 0, n: 200 }),
     runSpec: async () => result(0.2),
     extend: async () => ({ n: 250 }),
+    audit: async () => {
+      throw new Error('no audit in this test');
+    },
     reveal: async () => payload(),
     onCrash: () => {},
     ...over,
@@ -549,121 +549,6 @@ describe('Stats: a text alternative that actually reaches the accessibility tree
 });
 
 /* ==================================================================
-   Sweep item 1 / WCAG 2.1.2 — the Call overlay has a keyboard exit.
-
-   MEASURED BEFORE THE FIX: the overlay traps Tab between the two
-   cards, and Escape did nothing. A keyboard player who opened "Face
-   the truth" to look could not reach the cover, the header or the
-   theme toggle again without committing to a verdict.
-   ================================================================== */
-
-describe('the Call overlay is a modal you can leave (WCAG 2.1.2)', () => {
-  function FakeCallScreen() {
-    return (
-      <div>
-        <button type="button">Real</button>
-        <button type="button">Noise</button>
-      </div>
-    );
-  }
-  const fakeCallScreen = FakeCallScreen as CallScreenComponent;
-
-  function renderPublished() {
-    const store = createGameStore();
-    store.setState({
-      screen: 'published',
-      scenarioIndex: 0,
-      puzzleNumber: 1,
-      published: DEFAULT_SPEC,
-      result: result(0.02),
-    });
-    function useFakeStore<T>(selector: (s: GameStore) => T): T {
-      return zustandUseStore(store, selector);
-    }
-    return render(
-      <LocaleProvider>
-        <Published useStore={useFakeStore} callScreen={fakeCallScreen} />
-      </LocaleProvider>
-    );
-  }
-
-  // FIX ROUND 1 (review I1). This test used to assert only the OUTCOME —
-  // `document.activeElement === cta` — and that assertion is permanently
-  // vacuous here: jsdom does not implement `inert`'s focus blocking, so it
-  // passed against an implementation that focused the CTA while the cover was
-  // still inert, which in a real browser is a silent no-op (measured: focus
-  // stayed on <body>). What jsdom CAN see is the ORDERING, so that is what is
-  // asserted now: at the moment `focus()` is called, the cover must already
-  // have shed its `inert` attribute — i.e. the restore ran after React's
-  // commit, not before it. Reverting the fix (focusing synchronously inside
-  // closeCall) fails this on the inert assertion, checked by doing exactly
-  // that before committing.
-  it('closes on Escape and restores focus only AFTER the cover has stopped being inert', async () => {
-    const { container } = renderPublished();
-    await waitFor(() => expect(screen.getByText(copy['published.faceTruth'])).toBeTruthy());
-    const cta = screen.getByText(copy['published.faceTruth']) as HTMLButtonElement;
-    const cover = () => container.querySelector('.ph-published__cover') as HTMLElement;
-
-    // Record the DOM's inert state at the instant focus() is invoked, then
-    // call through so the outcome below still means something.
-    let inertWhenFocused: boolean | null = null;
-    const realFocus = HTMLElement.prototype.focus.bind(cta);
-    const focusSpy = vi.spyOn(cta, 'focus').mockImplementation(() => {
-      inertWhenFocused = cover().hasAttribute('inert');
-      realFocus();
-    });
-
-    fireEvent.click(cta);
-    await waitFor(() => expect(screen.getByText('Real')).toBeTruthy());
-    expect(screen.getByRole('dialog')).toBeTruthy();
-    expect(cover().hasAttribute('inert')).toBe(true);
-
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
-
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(focusSpy, 'the CTA must be re-focused exactly once on dismissal').toHaveBeenCalledTimes(1);
-    expect(
-      inertWhenFocused,
-      'focus() ran while the cover was still inert — in a real browser that is a no-op and focus is lost to <body>'
-    ).toBe(false);
-    expect(document.activeElement).toBe(cta);
-  });
-
-  it('does not steal focus on mount, only on a genuine open -> closed edge', async () => {
-    renderPublished();
-    await waitFor(() => expect(screen.getByText(copy['published.faceTruth'])).toBeTruthy());
-    // `callOpen` starts false, so the restore effect runs once at mount with
-    // nothing to restore. It must do nothing at all.
-    expect(document.activeElement).toBe(document.body);
-  });
-
-  it('restores the cover to the accessibility tree on the way out', async () => {
-    const { container } = renderPublished();
-    await waitFor(() => expect(screen.getByText(copy['published.faceTruth'])).toBeTruthy());
-    const cover = () => container.querySelector('.ph-published__cover') as HTMLElement;
-
-    fireEvent.click(screen.getByText(copy['published.faceTruth']));
-    await waitFor(() => expect(screen.getByText('Real')).toBeTruthy());
-    expect(cover().getAttribute('aria-hidden')).toBe('true');
-    expect(cover().hasAttribute('inert')).toBe(true);
-
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
-    expect(cover().getAttribute('aria-hidden')).toBeNull();
-    expect(cover().hasAttribute('inert')).toBe(false);
-  });
-
-  it('reopens cleanly, so leaving costs nothing', async () => {
-    renderPublished();
-    await waitFor(() => expect(screen.getByText(copy['published.faceTruth'])).toBeTruthy());
-    fireEvent.click(screen.getByText(copy['published.faceTruth']));
-    await waitFor(() => expect(screen.getByText('Real')).toBeTruthy());
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
-    fireEvent.click(screen.getByText(copy['published.faceTruth']));
-    await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
-  });
-});
-
-/* ==================================================================
    Booked items c + e — the Reveal.
    ================================================================== */
 
@@ -685,11 +570,13 @@ describe('the Reveal (booked items c and e)', () => {
     });
     await act(async () => live().openData());
     await act(async () => {
-      if (path === 'submit') await live().submit();
-      else await live().abandon();
+      if (path === 'submit') {
+        await live().submit();
+        live().openAudit();
+      } else await live().abandon();
     });
     await act(async () => {
-      await live().makeCall('noise');
+      await live().makeCall(0.2);
     });
     await waitFor(() => expect(view.container.querySelector('.ph-reveal')).toBeTruthy());
     return view;
@@ -753,7 +640,7 @@ describe('the Reveal (booked items c and e)', () => {
     expect(at(copy['reveal.toSummary'])).toBeGreaterThan(at(copy['reveal.groupedCaption']));
   });
 
-  it('gives the verdict stamp a real text alternative, ahead of the call resolution', async () => {
+  it('gives the verdict stamp a real text alternative, ahead of the confidence resolution', async () => {
     const { container } = await mountReveal();
     const stampBlock = container.querySelector('[data-block="stamp"]') as HTMLElement;
     const graphic = stampBlock.querySelector('[role="img"]') as HTMLElement;
@@ -784,7 +671,7 @@ describe('booked (d): the unlock block is first-render content, not an interrupt
     return render(
       <Summary
         t={t}
-        breakdown={[['summary.breakdownParsimony', 10]]}
+        breakdown={[['summary.breakdownAudit', 10]]}
         score={10}
         streak={1}
         now={new Date('2026-09-01T12:00:00')}

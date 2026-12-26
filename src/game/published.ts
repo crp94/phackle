@@ -6,7 +6,7 @@ import { fnv1a32 } from '../engine/prng';
 import { LAB_DEFAULT_SPEC } from '../engine/day';
 import { JOURNALS } from '../content/journals';
 import type { PressBlurb } from '../content/types';
-import type { Spec } from '../engine/types';
+import type { Outcome, Spec } from '../engine/types';
 import { TIER_FORKS, TIER_MOVES } from './tuning';
 
 export type EgregiousnessTier = 1 | 2 | 3;
@@ -465,4 +465,19 @@ export function pressForDay(
   ];
   if (tier === 3) cards.push(pickPress(press, 3, scenarioId, `${iso}${PRESS_SLOT_SALTS[2]}`));
   return cards;
+}
+
+/** Headlines that are not about outcome 0. Every hand-written headline claims
+ * an INCREASE in exactly one outcome (all three locales agree on which). */
+const HEADLINE_OUTCOME: Record<string, Outcome> = {
+  'vinyl-dinner-party': 1,
+  'cafe-peer-review': 2,
+  'browser-tabs-side-projects': 2,
+};
+
+/** Whether the scenario's own headline (and the press clippings written around
+ * it) describes what was published. When it does not, the screen builds a
+ * headline from the finding and runs only the generic clippings. */
+export function headlineFits(scenarioId: string, outcome: Outcome, beta: number): boolean {
+  return beta > 0 && outcome === (HEADLINE_OUTCOME[scenarioId] ?? 0);
 }

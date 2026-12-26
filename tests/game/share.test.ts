@@ -4,6 +4,7 @@ import {
   ABANDON_EMOJI,
   CALL_CORRECT,
   CALL_INCORRECT,
+  CALL_UNDECIDED,
   FORK_EMOJI,
   FORK_GROUP_SIZE,
   PREREG_PREFIX,
@@ -150,10 +151,28 @@ describe('shareString — §2.9 layout', () => {
 
   it('a correct call ends the trail with ⚖️✅, an incorrect call with ⚖️❌', () => {
     const log: PlayerAction[] = [view(spec(), false, 0), submit(spec(), 1)];
-    const correct = shareString({ puzzleNumber: 1, log, mode: 'hack', callCorrect: true, streak: 0, copy: enCopy });
-    const incorrect = shareString({ puzzleNumber: 1, log, mode: 'hack', callCorrect: false, streak: 0, copy: enCopy });
-    expect(correct.split('\n')[1].endsWith('⚖️✅')).toBe(true);
-    expect(incorrect.split('\n')[1].endsWith('⚖️❌')).toBe(true);
+    const base = { puzzleNumber: 1, log, mode: 'hack' as const, streak: 0, copy: enCopy };
+    const correct = shareString({ ...base, callCorrect: true, confidence: 0.85 });
+    const incorrect = shareString({ ...base, callCorrect: false, confidence: 0.2 });
+    expect(correct.split('\n')[1]).toBe(`${SUBMIT_EMOJI} → ${CALL_CORRECT} 85%`);
+    expect(incorrect.split('\n')[1]).toBe(`${SUBMIT_EMOJI} → ${CALL_INCORRECT} 20%`);
+  });
+
+  it('a stated 50% gets the scales and no verdict mark', () => {
+    const log: PlayerAction[] = [view(spec(), false, 0), submit(spec(), 1)];
+    const out = shareString({ puzzleNumber: 1, log, mode: 'hack', callCorrect: null, confidence: 0.5, streak: 0, copy: enCopy });
+    expect(out.split('\n')[1]).toBe(`${SUBMIT_EMOJI} → ${CALL_UNDECIDED} 50%`);
+  });
+
+  it('a past day keeps its number, says so, and claims no streak', () => {
+    const log: PlayerAction[] = [view(spec(), false, 0), submit(spec(), 1)];
+    const out = shareString({ puzzleNumber: 5, log, mode: 'hack', callCorrect: true, confidence: 0.9, streak: 4, practice: true, archive: true, copy: enCopy });
+    expect(out.split('\n')).toEqual([
+      `P-hackle #5 (${enCopy['nav.archiveDay']}) · ${enCopy['nav.tagline']}`,
+      `${SUBMIT_EMOJI} → ${CALL_CORRECT} 90%`,
+      `${enCopy['share.forksWord']}: 0`,
+      SITE_URL,
+    ]);
   });
 
   // gr6-022 — LINE 1 ON A PRACTICE DAY. `?practice=1` does not expire at
@@ -180,8 +199,10 @@ describe('shareString — §2.9 layout', () => {
     // The number is GONE, not merely accompanied: a reader must not be able to
     // read a practice paste as issue #5.
     expect(practice).not.toContain('#5');
-    // ...and nothing else about the string moved.
-    expect(practice.split('\n').slice(1)).toEqual(real.split('\n').slice(1));
+    // ...and the only other change is that no streak is claimed.
+    expect(practice.split('\n')[1]).toBe(real.split('\n')[1]);
+    expect(practice.split('\n')[2]).toBe(`${enCopy['share.forksWord']}: 0`);
+    expect(practice.split('\n')[3]).toBe(real.split('\n')[3]);
   });
 
   it('omitting `practice` is exactly the real-day string (the default is the case that always shipped)', () => {
@@ -318,7 +339,7 @@ describe('reproduces the master spec §2.9 illustrative sample', () => {
   // sample now prints "🍴🍴🍴🍴➕ 🍴 📄". Same log, same transitions, same six
   // markers in the same order, same terminal, same call suffix — repointed
   // for the two typographic rulings and nothing else.
-  it('🍴🍴🍴🍴➕ 🍴 📄 → ⚖️✅ / Forks: 6 · Streak: 12 / SITE_URL', () => {
+  it('🍴🍴🍴🍴➕ 🍴 📄 → ⚖️✅ 90% / Forks: 6 · Streak: 12 / SITE_URL', () => {
     const s0 = spec();
     const s1 = spec({ outcome: 1 }); // only outcome differs from s0 -> 'spec' (🍴)
     const s2 = spec({ outcome: 1, subgroup: 'urban' }); // only subgroup differs from s1 -> 'subgroup' (🍴)
@@ -339,11 +360,11 @@ describe('reproduces the master spec §2.9 illustrative sample', () => {
 
     expect(countForks(log)).toBe(6);
 
-    const out = shareString({ puzzleNumber: 37, log, mode: 'hack', callCorrect: true, streak: 12, copy: enCopy });
+    const out = shareString({ puzzleNumber: 37, log, mode: 'hack', callCorrect: true, confidence: 0.9, streak: 12, copy: enCopy });
     expect(out).toBe(
       [
         `P-hackle #37 · ${enCopy['nav.tagline']}`,
-        '🍴🍴🍴🍴➕ 🍴 📄 → ⚖️✅',
+        '🍴🍴🍴🍴➕ 🍴 📄 → ⚖️✅ 90%',
         'Forks: 6 · Streak: 12',
         SITE_URL,
       ].join('\n')
@@ -603,6 +624,8 @@ describe('spoiler-safety property test: the string never leaks day type', () => 
         // hold at either of its values, and a `practice` that had been
         // derived from anything about the day would break exactly here.
         const practice = rng() < 0.5;
+        // Held equal within each pair: the number is the player's, not the day's.
+        const confidence = Math.floor(rng() * 21) / 20;
 
         // Same action pattern, opposite underlying day types, both resolving
         // to a CORRECT call: (null day, called noise) vs (effect day, called
@@ -611,7 +634,8 @@ describe('spoiler-safety property test: the string never leaks day type', () => 
           puzzleNumber,
           log,
           mode,
-          callCorrect: callIsCorrect('noise', 'null'),
+          callCorrect: callIsCorrect('noise', false),
+          confidence,
           streak,
           practice,
           copy,
@@ -620,7 +644,8 @@ describe('spoiler-safety property test: the string never leaks day type', () => 
           puzzleNumber,
           log,
           mode,
-          callCorrect: callIsCorrect('real', 'effect'),
+          callCorrect: callIsCorrect('real', true),
+          confidence,
           streak,
           practice,
           copy,
@@ -632,7 +657,8 @@ describe('spoiler-safety property test: the string never leaks day type', () => 
           puzzleNumber,
           log,
           mode,
-          callCorrect: callIsCorrect('real', 'null'),
+          callCorrect: callIsCorrect('real', false),
+          confidence,
           streak,
           practice,
           copy,
@@ -641,7 +667,8 @@ describe('spoiler-safety property test: the string never leaks day type', () => 
           puzzleNumber,
           log,
           mode,
-          callCorrect: callIsCorrect('noise', 'effect'),
+          callCorrect: callIsCorrect('noise', true),
+          confidence,
           streak,
           practice,
           copy,
@@ -722,6 +749,7 @@ describe('spoiler-safety property test: the string never leaks day type', () => 
       runSpec: async () => result,
       extend: async () => ({ n: N_SCHEDULE[N_SCHEDULE.length - 1] }),
       reveal: async () => reveal,
+      audit: async () => ({ check: 'siblings', rows: [] }),
       onCrash: () => {},
     };
 
@@ -774,8 +802,9 @@ describe('spoiler-safety property test: the string never leaks day type', () => 
     const copy = content.copy;
     const log: PlayerAction[] = [view(pool[0], false, 0), view(pool[1], false, 1)];
 
-    const leakedIfSig = shareString({ puzzleNumber: 7, log, mode: 'prereg', callCorrect: true, streak: 3, copy });
-    const leakedIfNonSig = shareString({ puzzleNumber: 7, log, mode: 'prereg', callCorrect: false, streak: 3, copy });
+    const base = { puzzleNumber: 7, log, mode: 'prereg' as const, confidence: 0.8, streak: 3, copy };
+    const leakedIfSig = shareString({ ...base, callCorrect: true });
+    const leakedIfNonSig = shareString({ ...base, callCorrect: false });
     expect(leakedIfSig).not.toBe(leakedIfNonSig);
   });
 });

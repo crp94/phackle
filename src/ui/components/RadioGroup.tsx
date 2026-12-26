@@ -41,23 +41,18 @@ export function RadioGroup<T extends string | number>({
   const legendId = `ph-spec-${name}-legend`;
   const noteId = `ph-spec-${name}-note`;
 
+  // Arrows move FOCUS only; Space or Enter (the native button press) selects.
+  // Selecting on arrow, the usual radio behaviour, would run and log every
+  // option a keyboard player merely passes, and each one counts as a fork.
   function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    // gr6-104 — the buttons carry `disabled`, so a POINTER cannot reach them
-    // while a spec change is in flight; the keyboard could. Arrow keys ran
-    // the full roving-focus path and called onChange, which is the one
-    // interaction in this component that is supposed to be shut off. A
-    // guard, not a `tabindex` change: the group must stay reachable and
-    // readable while it is inert.
     if (disabled) return;
-    const idx = options.findIndex((o) => o.value === value);
-    let next = -1;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (idx + 1) % options.length;
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (idx - 1 + options.length) % options.length;
-    if (next === -1) return;
+    const step =
+      e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    if (step === 0) return;
     e.preventDefault();
-    onChange(options[next].value);
-    const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]');
-    buttons[next]?.focus();
+    const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
+    const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    buttons[(current + step + buttons.length) % buttons.length]?.focus();
   }
 
   return (

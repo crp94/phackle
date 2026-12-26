@@ -17,10 +17,11 @@
 // raw-units formatting can be pinned by a unit test at every magnitude; same
 // inline waiver as src/i18n/LocaleProvider.tsx's hook export.
 /* eslint-disable react-refresh/only-export-components */
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { useLocale } from '../../i18n/LocaleProvider';
 import { useGameStore } from '../../game/store';
-import { callIsCorrect } from '../../game/scoring';
+import { auditPoints, claimIsTrue } from '../../game/scoring';
+import { SUBGROUP_LABEL } from '../components/SpecControls';
 import { isHonestStamp } from '../../game/verdict';
 import { bankIndex } from '../../game/daily';
 import { useReducedMotion } from '../hooks/useReducedMotion';
@@ -31,7 +32,7 @@ import { SpecCurve, recipeLabel, type SpecCurvePoint } from '../charts/SpecCurve
 import type { CopyKey } from '../../content/en/copy';
 import type { RevealCurveEntry, RevealMetricsFull } from '../../engine/reveal';
 import type { RevealPayload } from '../../engine/protocol';
-import { typographicMinus } from '../format';
+import { formatP, typographicMinus } from '../format';
 import './Reveal.css';
 
 /**
@@ -188,7 +189,10 @@ function Figure({ number, caption, footnote, children }: { number: string; capti
 export function Reveal() {
   const { content, copy, t } = useLocale();
   const payload = useGameStore((s) => s.reveal) as RevealPayloadFull | null;
-  const call = useGameStore((s) => s.call);
+  const confidence = useGameStore((s) => s.confidence);
+  const preregResult = useGameStore((s) => s.preregResult);
+  const archive = useGameStore((s) => s.archive);
+  const recordDay = useGameStore((s) => s.recordDay);
   const published = useGameStore((s) => s.published);
   const scenarioIndex = useGameStore((s) => s.scenarioIndex);
   const puzzleNumber = useGameStore((s) => s.puzzleNumber);
@@ -225,6 +229,12 @@ export function Reveal() {
     [entries]
   );
 
+  // Saved here, not on the Summary: a player who closes the tab at the reveal
+  // has finished the day. Idempotent, so the Summary can ask again.
+  useEffect(() => {
+    if (copy) recordDay(copy);
+  }, [copy, recordDay]);
+
   if (!content || !copy || payload === null) return null;
 
   const scenario = content.scenarios[scenarioIndex] ?? content.scenarios[0];
@@ -245,7 +255,32 @@ export function Reveal() {
   // T18/gr6-003: Prereg Mode is the one mode whose block-3 verbs are different
   // in kind. The player committed sight-unseen and ran exactly what they
   // declared, so "explored" and "published" are both false about them.
+  const hetero =
+    payload.dayType === 'effect' && payload.hetero !== null
+      ? t('reveal.truthHetero', {
+          subgroup: t(SUBGROUP_LABEL[payload.hetero.subgroup]),
+          mult: payload.hetero.multiplier,
+        })
+      : null;
+
   const isPrereg = mode === 'prereg';
+  const claimTrue = claimIsTrue(published !== null, payload.stamp, payload.dayType);
+  const ownResult =
+    !isPrereg || preregResult === null
+      ? null
+      : preregResult.valid
+        ? t('reveal.preregResult', {
+            beta: typographicMinus(preregResult.beta.toFixed(2)),
+            unit:
+              preregResult.spec.transform === 'log1p'
+                ? t('lab.logUnit')
+                : scenario.outcomeUnits[preregResult.spec.outcome],
+            lo: typographicMinus(preregResult.ci[0].toFixed(2)),
+            hi: typographicMinus(preregResult.ci[1].toFixed(2)),
+            p: formatP(preregResult.p, t),
+            n: preregResult.n,
+          })
+        : t('lab.insufficient');
 
   // 3 — the accounting (§2.7.3), every figure computed from the payload.
   //
@@ -377,6 +412,12 @@ export function Reveal() {
 
       <Block name="truth" index={0}>
         <p className="ph-reveal__truth">{truth}</p>
+        {hetero === null ? null : <p className="ph-reveal__statement">{hetero}</p>}
+        {ownResult === null ? null : (
+          <p className="ph-reveal__statement" data-role="prereg-result">
+            {ownResult}
+          </p>
+        )}
       </Block>
 
       <Block name="fig1" index={1}>
@@ -394,6 +435,11 @@ export function Reveal() {
           <p className="ph-reveal__statement">{accounting1}</p>
           <p className="ph-reveal__statement">{accounting2}</p>
           <p className="ph-reveal__statement">{accounting3}</p>
+          {payload.pHitTypical === undefined ? null : (
+            <p className="ph-reveal__statement">
+              {t('reveal.accounting3Typical', { pct: formatPercent(payload.pHitTypical, 0) })}
+            </p>
+          )}
           {directed === null ? null : <p className="ph-reveal__statement">{directed}</p>}
           {surcharge === null ? null : <p className="ph-reveal__statement">{surcharge}</p>}
           {/* The figure is role="img", so its recipe callout reaches neither a
@@ -455,7 +501,7 @@ export function Reveal() {
                   the header agree about a practice day's missing number as
                   well as about the volume. */}
               <p className="ph-reveal__cover-vol ph-label">
-                {t('briefing.vol', { volume: JOURNAL_VOLUME, issue: issueLabel(puzzleNumber, practice) })}
+                {t('briefing.vol', { volume: JOURNAL_VOLUME, issue: issueLabel(puzzleNumber, practice && !archive) })}
               </p>
               <p className="ph-reveal__cover-title">{scenario.question}</p>
             </div>
@@ -489,10 +535,13 @@ export function Reveal() {
           tree, and carrying `.ph-fade + .ph-fade`'s --space-40, announcing a
           beat that does not exist. Five blocks on a prereg day is the honest
           count; §2.7's ORDER is unchanged, and so is every hacking day. */}
-      {call === null ? null : (
+      {confidence === null ? null : (
         <Block name="call" index={4}>
           <p className="ph-reveal__statement">
-            {t(callIsCorrect(call, payload.dayType) ? 'reveal.callCorrect' : 'reveal.callIncorrect')}
+            {t(claimTrue ? 'reveal.confidenceTrue' : 'reveal.confidenceFalse', {
+              pct: Math.round(confidence * 100),
+              pts: typographicMinus(String(auditPoints(confidence, claimTrue))),
+            })}
           </p>
         </Block>
       )}
@@ -507,7 +556,7 @@ export function Reveal() {
           prereg day rather than leave a one-step hole in the ramp at 4.
           (staggerStyle caps at 2, so this is invisible in the common case and
           exactly the kind of thing that rots into a false comment.) */}
-      <Block name="fig2" index={call === null ? 4 : 5}>
+      <Block name="fig2" index={confidence === null ? 4 : 5}>
         <Figure number={t('reveal.fig2')} caption={t('reveal.groupedCaption')} footnote={null}>
           <SpecCurve points={points} grouped outcomeLabels={scenario.outcomeLabels} copy={copy} />
         </Figure>
