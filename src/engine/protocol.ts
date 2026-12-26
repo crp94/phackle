@@ -15,13 +15,15 @@ import { generateDay, generatePractice } from './day';
 import type { GeneratedDay } from './day';
 import { buildRevealMetrics, pHitAtK } from './reveal';
 import { enumerateCurve } from './specGrid';
-import type { DayType, Outcome, PathResult, RevealMetrics, Spec, WindowN } from './types';
+import { runAudit } from './audit';
+import type { AuditCheck, AuditResult, DayType, Outcome, PathResult, RevealMetrics, Spec, WindowN } from './types';
 import { N_SCHEDULE } from '../game/tuning';
 
 export type Req =
   | { id: number; op: 'init'; iso: string; scenarioCount: number; practiceSeed?: number }
   | { id: number; op: 'runSpec'; spec: Spec }
   | { id: number; op: 'extend' }
+  | { id: number; op: 'audit'; check: AuditCheck; published: Spec | null; last: Spec; explored: Spec[] }
   | { id: number; op: 'reveal'; published: Spec | null; explored: Spec[] };
 
 export interface InitInfo { scenarioIndex: number; n: WindowN }   // NEVER dayType — puzzleNumber is computed game-side
@@ -44,7 +46,7 @@ export interface RevealPayload extends RevealMetrics {
   capExhausted: boolean;
 }
 
-export type Res = { id: number; ok: true; data: InitInfo | PathResult | ExtendInfo | RevealPayload }
+export type Res = { id: number; ok: true; data: InitInfo | PathResult | ExtendInfo | RevealPayload | AuditResult }
                 | { id: number; ok: false; error: string };
 
 export interface EngineClient {
@@ -53,6 +55,8 @@ export interface EngineClient {
   // always gate on valid before displaying or aggregating.
   runSpec(spec: Spec): Promise<PathResult>;
   extend(): Promise<ExtendInfo>;
+  /** One Audit check. `last` is the analysis on screen when a null was reported. */
+  audit(check: AuditCheck, published: Spec | null, last: Spec, explored: Spec[]): Promise<AuditResult>;
   reveal(published: Spec | null, explored: Spec[]): Promise<RevealPayload>;
   onCrash(cb: () => void): void;
 }
@@ -153,6 +157,10 @@ export function handleRequest(state: WorkerState, req: Req): Res {
     return { id, ok: true, data: info };
   }
 
+  if (req.op === 'audit') {
+    return { id, ok: true, data: runAudit(state.day, state.n, req.check, req.published, req.last, req.explored) };
+  }
+
   if (req.op === 'reveal') {
     // Assembled at the CURRENT window, never a hardcoded N=400: the reveal
     // must show exactly the curve the player was looking at (§5.3/§5.4) --
@@ -162,7 +170,7 @@ export function handleRequest(state: WorkerState, req: Req): Res {
     // far the player extended -- expected, measured, and explained on
     // specGrid.ts's sigCount (gr6-105).
     const curve = enumerateCurve(state.day.data, state.n);
-    const metrics = buildRevealMetrics(state.day, curve, req.published, req.explored, state.peeks);
+    const metrics = buildRevealMetrics(state.day, curve, req.published, req.explored, state.peeks, state.n);
     const payload: RevealPayload = {
       ...metrics,
       dayType: state.day.puzzle.dayType,

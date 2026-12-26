@@ -83,11 +83,15 @@ export type PlayerAction =
   | { t: 'PEEK_AND_EXTEND'; newN: number; at: number }
   | { t: 'SUBMIT'; spec: Spec; p: number; at: number }
   | { t: 'ABANDON'; at: number }
-  | { t: 'CALL'; verdict: 'real'|'noise'; at: number };
+  | { t: 'AUDIT'; check: AuditCheck; at: number }
+  | { t: 'CALL'; confidence: number; at: number };
 
 export interface RevealMetrics {
   totalPaths: number; sigPaths: number; sigFraction: number;
-  playerExplored: number; pHitAtK: number;           // from lookup table
+  playerExplored: number; pHitAtK: number;
+  /** pHitAtK is exact for THIS day's curve; pHitTypical is the simulated
+   * average over null days, and only sent on a null day. */
+  pHitTypical?: number;
   curve: { p: number; explored: boolean; published: boolean; outcome: Outcome }[];
   /** §2.7.4's verdict. §1(j)(2) split the honest verdict in two: an
    * unpublished null day is a CONFIRMED_NULL (the player was right), an
@@ -104,9 +108,21 @@ export interface RevealMetrics {
 export interface DayRecord {
   mode: 'hack'|'prereg'; score: number; forks: number;
   callCorrect?: boolean; stamp: RevealMetrics['stamp'];
+  /** The Audit: stated probability (0..1) that the claim was real, and whether
+   * it was. Absent on days played before the Audit and on prereg days. */
+  confidence?: number; claimTrue?: boolean;
   shareString: string;
 }
 
 // --- T1 additions (brief, not master-spec §6) ---
 export type Locale = 'en' | 'it' | 'es';
 export type WindowN = 200 | 250 | 300 | 350 | 400;
+
+// --- The Audit ---
+export type AuditCheck = 'replicate' | 'adjust' | 'fresh' | 'siblings' | 'shuffle';
+export interface AuditFit { outcome: Outcome; n: number; beta: number; ci: [number, number]; p: number; log: boolean }
+export type AuditResult =
+  | { check: 'replicate' | 'adjust' | 'fresh'; fits: AuditFit[] }
+  /** Two-tailed analyses of the outcome that are significant, by direction. */
+  | { check: 'siblings'; rows: { outcome: Outcome; up: number; down: number; total: number }[] }
+  | { check: 'shuffle'; tried: number; bestP: number; adjustedP: number };
