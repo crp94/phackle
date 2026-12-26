@@ -3,7 +3,12 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "framework": "vite",
-  "rewrites": [{ "source": "/((?!assets/|.*\\.[a-zA-Z0-9]+$).*)", "destination": "/index.html" }],
+  "trailingSlash": false,
+  "redirects": [{ "source": "/en", "destination": "/", "permanent": true }],
+  "rewrites": [
+    { "source": "/it", "destination": "/it.html" },
+    { "source": "/es", "destination": "/es.html" }
+  ],
   "headers": [
     {
       "source": "/index.html",
