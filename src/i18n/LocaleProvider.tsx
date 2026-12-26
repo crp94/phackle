@@ -4,7 +4,7 @@
 // keeping <html lang> and <html data-theme> in sync. UI components never
 // touch navigator.language, matchMedia, localStorage, <html lang> or
 // <html data-theme> directly — they go through useLocale().
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Locale } from '../engine/types';
 import type { LocaleContent } from '../content/types';
 import type { CopyKey } from '../content/en/copy';
@@ -76,6 +76,8 @@ interface LocaleContextValue {
   setLocale: (locale: Locale) => void;
   /** null while the locale's content bundle is still loading (dynamic import in flight). */
   content: LocaleContent | null;
+  /** The language bundle could not be downloaded and nothing else is loaded. */
+  loadFailed: boolean;
   /** Shorthand for content?.copy; null while loading. */
   copy: Record<CopyKey, string> | null;
   t: (key: CopyKey, params?: Record<string, string | number>) => string;
@@ -101,13 +103,30 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   // for the current locale is still in flight, and `content` below derives to null.
   const [loaded, setLoaded] = useState<{ locale: Locale; content: LocaleContent } | null>(null);
   const content = loaded?.locale === locale ? loaded.content : null;
+  const [loadFailed, setLoadFailed] = useState(false);
+  const loadedRef = useRef<Locale | null>(null);
+  useEffect(() => {
+    loadedRef.current = loaded?.locale ?? null;
+  }, [loaded]);
 
   // Load (or reload, on a locale switch) the active locale's content bundle.
   useEffect(() => {
     let cancelled = false;
-    void getContent(locale).then((loadedContent) => {
-      if (!cancelled) setLoaded({ locale, content: loadedContent });
-    });
+    getContent(locale).then(
+      (loadedContent) => {
+        if (!cancelled) setLoaded({ locale, content: loadedContent });
+      },
+      () => {
+        if (cancelled) return;
+        // A failed SWITCH falls back to the language already on screen; a
+        // failed first load has nothing to fall back to, and says so.
+        const previous = loadedRef.current;
+        if (previous) {
+          writeStoredLocale(previous);
+          setLocaleState(previous);
+        } else setLoadFailed(true);
+      }
+    );
     return () => {
       cancelled = true;
     };
@@ -146,12 +165,13 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
       locale,
       setLocale,
       content,
+      loadFailed,
       copy: content?.copy ?? null,
       t: (key, params) => (content ? translate(content.copy, key, params) : key),
       theme,
       setTheme,
     }),
-    [locale, content, theme]
+    [locale, content, loadFailed, theme]
   );
 
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;
