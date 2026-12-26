@@ -9,6 +9,7 @@ import type { Locale } from '../engine/types';
 import type { LocaleContent } from '../content/types';
 import type { CopyKey } from '../content/en/copy';
 import { detectLocale } from './locale';
+import { localeFromPath, PAGES } from './pages';
 import { t as translate } from './t';
 import { getContent } from '../content';
 import { loadState, saveSettings } from '../game/storage';
@@ -42,6 +43,21 @@ export type Theme = 'paper' | 'dark';
 
 function readStoredLocale(): Locale | null {
   return loadState().settings.locale ?? null;
+}
+
+/** The language named by the address (/it, /es), if any. It wins for the visit
+ * but is never saved: following a link is not choosing a language. */
+function addressLocale(): Locale | null {
+  return typeof window === 'undefined' ? null : localeFromPath(window.location.pathname);
+}
+
+/** After a switch on a language's own address, moves to the new language's
+ * address, or a reload would undo the switch. The root stays the root. */
+function syncAddress(locale: Locale): void {
+  document.title = PAGES[locale].title;
+  const current = addressLocale();
+  if (current === null || current === locale) return;
+  window.history.replaceState(window.history.state, '', PAGES[locale].path + window.location.search + window.location.hash);
 }
 
 function writeStoredLocale(locale: Locale): void {
@@ -94,7 +110,7 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   // it keeps "any navigator language still resolves to English" a live,
   // testable assertion rather than a fact about a call that no longer exists.
   const [locale, setLocaleState] = useState<Locale>(() =>
-    detectLocale(typeof navigator === 'undefined' ? undefined : navigator.language, readStoredLocale())
+    addressLocale() ?? detectLocale(typeof navigator === 'undefined' ? undefined : navigator.language, readStoredLocale())
   );
   // Keyed by the locale it was fetched for, so a switch is detectable without
   // ever setState-ing synchronously inside the effect body below (only the
@@ -105,6 +121,8 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   const content = loaded?.locale === locale ? loaded.content : null;
   const [loadFailed, setLoadFailed] = useState(false);
   const loadedRef = useRef<Locale | null>(null);
+  // The saved choice as of the last language that loaded, for undoing a switch.
+  const savedRef = useRef<Locale | null>(null);
   useEffect(() => {
     loadedRef.current = loaded?.locale ?? null;
   }, [loaded]);
@@ -114,7 +132,10 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     getContent(locale).then(
       (loadedContent) => {
-        if (!cancelled) setLoaded({ locale, content: loadedContent });
+        if (cancelled) return;
+        savedRef.current = readStoredLocale();
+        syncAddress(locale);
+        setLoaded({ locale, content: loadedContent });
       },
       () => {
         if (cancelled) return;
@@ -122,7 +143,8 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
         // failed first load has nothing to fall back to, and says so.
         const previous = loadedRef.current;
         if (previous) {
-          writeStoredLocale(previous);
+          // Nothing saved means English, so saving English changes nothing.
+          writeStoredLocale(savedRef.current ?? 'en');
           setLocaleState(previous);
         } else setLoadFailed(true);
       }

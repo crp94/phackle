@@ -62,7 +62,7 @@ const BUDGET_GZ_BYTES = 200 * 1024;
  *     `latin` subsets are fetched by an English player.
  */
 const INITIAL_LOAD = [
-  /^index\.html$/,
+  /^index\.html$/, // it.html and es.html are the same page under another address
   /^registerSW\.js$/,
   /^assets\/index-[A-Za-z0-9_-]+\.(?:js|css)$/,
   /^assets\/worker-[A-Za-z0-9_-]+\.js$/,

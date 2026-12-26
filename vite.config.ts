@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config';
 import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { languagePages } from './scripts/languagePages';
 
 // Task T21 description sentence, shared verbatim with index.html's <meta
 // name="description">/og:description (controller pin: "description (same
@@ -70,6 +71,7 @@ export default defineConfig({
   plugins: [
     react(),
     fontsourceWoff2Only(),
+    languagePages(),
     // NOTE (GR6 gr6-090): `tailwindcss()` used to sit here. `@import
     // "tailwindcss"` appears nowhere in the tree, so the plugin generated
     // nothing, no preflight ever ran, and the design system in
@@ -126,7 +128,12 @@ export default defineConfig({
         // Relative to the build's outDir. The locale chunks are named from
         // their entry (`en-<hash>.js`), which is what makes them addressable
         // as a set both here and in the runtime route below.
-        globIgnores: ['assets/{en,it,es}-*.js'],
+        globIgnores: ['assets/{en,it,es}-*.js', '404.html'],
+        // The offline fallback answers for the game's own addresses only.
+        // Left at its default it answers EVERY navigation, so a returning
+        // player opening /sitemap.xml, /robots.txt or a mistyped address
+        // would be shown the game instead of what the server has there.
+        navigateFallbackAllowlist: [/^\/(?:(?:it|es)\/?)?(?:\?|$)/],
         runtimeCaching: [
           {
             urlPattern: /\/assets\/(?:en|it|es)-[A-Za-z0-9_-]+\.js$/,
