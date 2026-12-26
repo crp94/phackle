@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 import { afterEach } from 'vitest';
 import { Stats } from '../../src/ui/screens/Stats';
+import { localIsoDate } from '../../src/game/daily';
 import type { PersistedStats } from '../../src/game/storage';
 import type { ModeHistory } from '../../src/game/statsAgg';
 import type { AchievementId } from '../../src/content/types';
@@ -83,13 +84,48 @@ describe('Stats — the day-one note', () => {
 });
 
 describe('Stats — summary numbers', () => {
+  const daysAgo = (n: number) => {
+    const d = new Date();
+    return localIsoDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() - n));
+  };
+  const playedDays = (offsets: number[]): ModeHistory =>
+    Object.fromEntries(
+      offsets.map((n) => [
+        daysAgo(n),
+        { hack: { mode: 'hack' as const, score: 0, forks: 0, stamp: 'CONFIRMED_NULL' as const, shareString: '' } },
+      ])
+    );
+
   it('renders played (hack+prereg days), current/max streak, and all-time call accuracy', () => {
-    const stats = baseStats({ hackDays: 7, preregDays: 3, streak: 4, maxStreak: 9, callsCorrect: 6, callsTotal: 8 });
-    render(<Stats t={t} stats={stats} history={{}} achievements={{}} achievementDefs={enContent.achievements} />);
+    const stats = baseStats({ hackDays: 7, preregDays: 3, streak: 2, maxStreak: 9, callsCorrect: 6, callsTotal: 8 });
+    render(
+      <Stats t={t} stats={stats} history={playedDays([0, 1, 2, 3])} achievements={{}} achievementDefs={enContent.achievements} />
+    );
     expect(screen.getByText('10')).toBeTruthy(); // played = 7+3
-    expect(screen.getByText('4')).toBeTruthy(); // current streak
+    expect(screen.getByText('4')).toBeTruthy(); // current streak, from history
     expect(screen.getByText('9')).toBeTruthy(); // max streak
     expect(screen.getByText('75%')).toBeTruthy(); // 6/8 all-time
+  });
+
+  it('shows a lapsed streak as 0, whatever the stored figure says', () => {
+    const stats = baseStats({ hackDays: 4, streak: 4, maxStreak: 9 });
+    render(
+      <Stats t={t} stats={stats} history={playedDays([5, 6, 7, 8])} achievements={{}} achievementDefs={enContent.achievements} />
+    );
+    const current = screen.getByText(enCopy['stats.currentStreak']).nextElementSibling;
+    expect(current?.textContent).toBe('0');
+  });
+
+  it('plots calibration from audited days', () => {
+    const history: ModeHistory = {
+      '2026-09-01': {
+        hack: { mode: 'hack', score: 0, forks: 0, stamp: 'REPLICATED', shareString: '', confidence: 0.9, claimTrue: true },
+      },
+    };
+    render(<Stats t={t} stats={baseStats({ hackDays: 1 })} history={history} achievements={{}} achievementDefs={enContent.achievements} />);
+    expect(screen.getByRole('heading', { level: 2, name: enCopy['stats.calibrationTitle'] })).toBeTruthy();
+    const block = screen.getByTestId('calibration');
+    expect(within(block).getByRole('listitem').textContent).toBe(t('stats.calibrationRow', { lo: 80, hi: 100, k: 1, n: 1 }));
   });
 
   it('shows the em-dash for all-time accuracy when no call has ever been made', () => {

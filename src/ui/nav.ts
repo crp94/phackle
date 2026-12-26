@@ -21,6 +21,12 @@ import { createContext, useContext } from 'react';
 export interface AppNav {
   /** Switches the shell's nav page to Stats. */
   viewStats: () => void;
+  viewArchive: () => void;
+  /** A random puzzle, a past day, or today's own. The first two never count
+   * towards the streak or the stats. */
+  playPractice: () => void;
+  playDay: (iso: string) => void;
+  playToday: () => void;
 }
 
 export const AppNavContext = createContext<AppNav | null>(null);

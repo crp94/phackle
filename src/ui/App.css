@@ -622,3 +622,28 @@ body {
   line-height: var(--leading-ui);
   color: var(--muted);
 }
+
+/* Phone: two rows of chrome instead of four, so the day starts on screen one.
+   The tap targets keep their height and give up only side padding. */
+@media (width < 768px) {
+  .ph-header {
+    gap: 0 var(--space-16);
+    padding: var(--space-8) var(--space-16);
+  }
+
+  .ph-header__controls {
+    flex: 1 1 100%;
+    justify-content: space-between;
+    gap: 0;
+  }
+
+  .ph-header__nav {
+    flex: 1 1 100%;
+    justify-content: space-between;
+    gap: 0;
+  }
+
+  .ph-header__controls .ph-seg {
+    padding-inline: var(--space-8);
+  }
+}

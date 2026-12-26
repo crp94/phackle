@@ -7,8 +7,10 @@ import { useId, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleProvider';
 import type { CopyKey } from '../../content/en/copy';
 import type { AchievementId } from '../../content/types';
-import { loadState, type PersistedStats } from '../../game/storage';
-import { modeSuccessRate, recordsForMode, rollingCallAccuracy, type ModeHistory } from '../../game/statsAgg';
+import { currentStreak, loadState, type PersistedStats } from '../../game/storage';
+import { localIsoDate } from '../../game/daily';
+import { CalibrationChart } from '../charts/CalibrationChart';
+import { calibrationBins, modeSuccessRate, recordsForMode, rollingCallAccuracy, type ModeHistory } from '../../game/statsAgg';
 import './Stats.css';
 
 type TFunction = (key: CopyKey, params?: Record<string, string | number>) => string;
@@ -34,6 +36,7 @@ export interface StatsProps {
 
 export function Stats({ t, stats, history, achievements, achievementDefs, onClose }: StatsProps) {
   const titleId = useId();
+  const [today] = useState(() => localIsoDate());
   const played = stats.hackDays + stats.preregDays;
   const allTimeAccuracy = stats.callsTotal === 0 ? null : stats.callsCorrect / stats.callsTotal;
   const rolling = rollingCallAccuracy(history, ROLLING_WINDOW);
@@ -99,7 +102,7 @@ export function Stats({ t, stats, history, achievements, achievementDefs, onClos
         </div>
         <div className="ph-stats__stat">
           <dt className="ph-label">{t('stats.currentStreak')}</dt>
-          <dd>{stats.streak}</dd>
+          <dd>{currentStreak(history, today)}</dd>
         </div>
         <div className="ph-stats__stat">
           <dt className="ph-label">{t('stats.maxStreak')}</dt>
@@ -114,6 +117,9 @@ export function Stats({ t, stats, history, achievements, achievementDefs, onClos
           <dd>{formatPct(rolling, t)}</dd>
         </div>
       </dl>
+
+      <h2 className="ph-stats__subtitle">{t('stats.calibrationTitle')}</h2>
+      <CalibrationChart bins={calibrationBins(history)} t={t} />
 
       <h2 className="ph-stats__subtitle">{t('stats.successRateTitle')}</h2>
       {/* ALWAYS both panels, even with zero prereg days: the juxtaposition

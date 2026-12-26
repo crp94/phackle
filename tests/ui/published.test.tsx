@@ -44,7 +44,7 @@ vi.mock('../../src/content', async (importOriginal) => {
 });
 import { useStore as zustandUseStore } from 'zustand/react';
 import { LocaleProvider } from '../../src/i18n/LocaleProvider';
-import { createGameStore, gameStore, DEFAULT_SPEC, type GameStore } from '../../src/game/store';
+import { createGameStore, DEFAULT_SPEC, type GameStore } from '../../src/game/store';
 import type { PathResult } from '../../src/engine/types';
 import { content as enContent } from '../../src/content/en';
 import { copy as enCopy } from '../../src/content/en/copy';
@@ -53,7 +53,7 @@ import { isoFromPuzzleNumber } from '../../src/game/puzzleDate';
 import { saveSettings } from '../../src/game/storage';
 import { altmetricPercentile, altmetricScore, pickJournal, pickPress, substituteEffect, fakeDoi } from '../../src/game/published';
 import { SCORING } from '../../src/game/tuning';
-import { Published, type CallScreenComponent } from '../../src/ui/screens/Published';
+import { Published } from '../../src/ui/screens/Published';
 import { JournalCover } from '../../src/ui/components/JournalCover';
 
 /** Same per-query fake as tests/ui/shell.test.tsx (jsdom has no matchMedia). */
@@ -136,11 +136,11 @@ const BASE_STATE: Partial<GameStore> = {
   result: makeResult(),
 };
 
-function renderPublished(overrides: Partial<GameStore> = {}, callScreen?: CallScreenComponent) {
+function renderPublished(overrides: Partial<GameStore> = {}) {
   const { useFakeStore, store } = makeFakeStoreHook({ ...BASE_STATE, ...overrides });
   const utils = render(
     <LocaleProvider>
-      <Published useStore={useFakeStore} {...(callScreen ? { callScreen } : {})} />
+      <Published useStore={useFakeStore} />
     </LocaleProvider>
   );
   return { store, ...utils };
@@ -265,6 +265,11 @@ describe('Published: journal cover wiring', () => {
     renderPublished({ puzzleNumber: 42, practice: true });
     await waitFor(() => expect(screen.getByText('10.1337/phk.—', { exact: false })).toBeTruthy());
     expect(screen.queryByText(fakeDoi(String(42)), { exact: false }), 'a practice run wore the real issue DOI').toBeNull();
+  });
+
+  it('keeps the real issue number in the DOI on a past day', async () => {
+    renderPublished({ puzzleNumber: 42, practice: true, archive: true });
+    await waitFor(() => expect(screen.getByText(fakeDoi('42'), { exact: false })).toBeTruthy());
   });
 
   it('shows the inline career-points figure (R1.6: the one place --hack-gold-ink paints characters)', async () => {
@@ -443,130 +448,51 @@ describe('Published: confetti (R5.4: 150/250/400 particles by tier, capped at 40
   });
 });
 
-describe('Published: "Face the truth" overlay', () => {
-  function FakeCallScreen() {
-    return (
-      <div>
-        <button type="button">Real</button>
-        <button type="button">Noise</button>
-      </div>
-    );
-  }
-  const fakeLoader = FakeCallScreen as CallScreenComponent;
+describe('Published: the headline fits the finding', () => {
+  const scenario = enContent.scenarios[0];
+  const template = (key: 'published.headlineHigher' | 'published.headlineLower', outcome: 0 | 1) =>
+    enCopy[key].replace('{outcome}', scenario.outcomeLabels[outcome]).replace('{treatment}', scenario.treatmentLabel);
+  const findingLine = (outcome: 0 | 1, value: string, unit: string) =>
+    `${scenario.outcomeLabels[outcome]}: ${value} ${unit} · ${enCopy['lab.subgroupAll']}`;
+  const unit = (outcome: 0 | 1) => {
+    const u = scenario.outcomeUnits[outcome];
+    return /^\d/.test(u) ? `(${u})` : u;
+  };
 
-  /* gr6-014 — nothing locked the page behind the modal. Measured before the
-     fix: with the overlay up, the document scrolled 0 -> 250 and the dimmed
-     cover slid under the dialog. `inert` covers focus and hit-testing; it
-     says nothing about the scrolling element. */
-  it('locks the scrolling element while the overlay is up, and restores exactly what was there before', async () => {
-    document.documentElement.style.overflow = 'scroll'; // a pre-existing value, not the empty default
-    const { unmount } = renderPublished({}, fakeLoader);
-    await waitFor(() => expect(screen.getByText('Face the truth')).toBeTruthy());
-    expect(document.documentElement.style.overflow).toBe('scroll');
-
-    fireEvent.click(screen.getByText('Face the truth'));
-    expect(document.documentElement.style.overflow).toBe('hidden');
-
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
-    expect(document.documentElement.style.overflow).toBe('scroll');
-
-    // ...and the case closeCall alone cannot cover: the store swaps the
-    // screen out from under an OPEN overlay when makeCall resolves.
-    fireEvent.click(screen.getByText('Face the truth'));
-    expect(document.documentElement.style.overflow).toBe('hidden');
-    unmount();
-    expect(document.documentElement.style.overflow).toBe('scroll');
-    document.documentElement.style.overflow = '';
+  it("keeps the scenario's headline for its own outcome going up, with the numbers under it", async () => {
+    const { container } = renderPublished({ forks: 1, ...TIER1 });
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(scenario.headline));
+    expect(container.querySelector('.ph-journal-cover__finding')?.textContent).toBe(findingLine(0, '+24.60', unit(0)));
   });
 
-  it('does not show any dialog before the CTA is clicked', async () => {
-    renderPublished({}, fakeLoader);
-    await waitFor(() => expect(screen.getByText('Face the truth')).toBeTruthy());
+  it.each([
+    ['another outcome', 1 as const, 0.5, 'published.headlineHigher' as const, '+0.50'],
+    ['a decrease', 0 as const, -0.5, 'published.headlineLower' as const, '\u22120.50'],
+  ])('writes its own headline for %s and runs only generic clippings', async (_name, outcome, beta, key, value) => {
+    renderPublished({ forks: 1, result: makeResult({ beta, spec: { ...DEFAULT_SPEC, outcome } }) });
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(template(key, outcome)));
+    expect(screen.getByText(findingLine(outcome, value, unit(outcome)))).toBeTruthy();
+    expect(screen.queryByText(scenario.headline)).toBeNull();
+    const bound = enContent.press.filter((b) => b.scenarioIds?.length);
+    expect(bound.length).toBeGreaterThan(0);
+    for (const blurb of bound) expect(screen.queryByText(blurb.text), blurb.text).toBeNull();
+  });
+});
+
+describe('Published: "Face the truth"', () => {
+  it('opens the audit, with no dialog and without sealing anything', async () => {
+    const makeCall = vi.fn();
+    const { container, store } = renderPublished({ makeCall: makeCall as unknown as GameStore['makeCall'] });
+    await waitFor(() => expect(screen.getByRole('button', { name: enCopy['published.faceTruth'] })).toBeTruthy());
+    expect(store.getState().screen).toBe('published');
+
+    fireEvent.click(screen.getByRole('button', { name: enCopy['published.faceTruth'] }));
+
+    expect(store.getState().screen).toBe('audit');
     expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
-  it('clicking "Face the truth" immediately dims the cover and opens the overlay, without calling store.makeCall itself', async () => {
-    const makeCallSpy = vi.fn();
-    const { container, store } = renderPublished({ makeCall: makeCallSpy as unknown as GameStore['makeCall'] }, fakeLoader);
-    await waitFor(() => expect(screen.getByText('Face the truth')).toBeTruthy());
-
-    fireEvent.click(screen.getByText('Face the truth'));
-
-    // The dimmed-backdrop *visual* is the overlay's own var(--scrim)
-    // background (DESIGN.md R4.2/§0), rendered on top of the cover -- what
-    // this asserts is the cover's a11y state (inert + hidden from the tree)
-    // and that the overlay (the scrim's host) exists.
-    expect(screen.getByRole('dialog')).toBeTruthy();
-    const cover = container.querySelector('.ph-published__cover');
-    expect(cover?.getAttribute('aria-hidden')).toBe('true');
-    expect(cover?.hasAttribute('inert')).toBe(true);
-    expect(makeCallSpy).not.toHaveBeenCalled();
-    expect(store.getState().call).toBeNull();
-  });
-
-  it('renders whatever the registry-loaded call screen resolves to inside the overlay, and moves focus into it', async () => {
-    renderPublished({}, fakeLoader);
-    await waitFor(() => expect(screen.getByText('Face the truth')).toBeTruthy());
-
-    fireEvent.click(screen.getByText('Face the truth'));
-
-    await waitFor(() => expect(screen.getByText('Real')).toBeTruthy());
-    expect(screen.getByText('Noise')).toBeTruthy();
-    await waitFor(() => expect(document.activeElement?.textContent).toBe('Real'));
-  });
-
-  it('traps Tab focus inside the overlay (wraps last -> first and first -> last)', async () => {
-    renderPublished({}, fakeLoader);
-    await waitFor(() => expect(screen.getByText('Face the truth')).toBeTruthy());
-    fireEvent.click(screen.getByText('Face the truth'));
-    await waitFor(() => expect(screen.getByText('Real')).toBeTruthy());
-
-    const dialog = screen.getByRole('dialog');
-    const real = screen.getByText('Real');
-    const noise = screen.getByText('Noise');
-
-    noise.focus();
-    expect(document.activeElement).toBe(noise);
-    fireEvent.keyDown(dialog, { key: 'Tab' });
-    expect(document.activeElement).toBe(real);
-
-    fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
-    expect(document.activeElement).toBe(noise);
-  });
-
-  // These two tests originally pinned the PRE-MERGE interim reality (registry
-  // absent in T15's worktree -> loader resolves null). Updated at merge
-  // integration (controller, per registry.t15.patch.md) to pin the composed
-  // reality: the registry exists and 'call' maps to T16's real Call. gr6-083
-  // retires the loader entirely — the seam is a component, not a promise — so
-  // what these two now pin is the property that replaced it: the default IS
-  // the real Call, and it is there on the FIRST commit rather than a render
-  // later (which is what made the old shape move focus twice per open).
-  it('end-to-end with the real default (no fake injected): the overlay opens with the real Call already mounted inside it, on the same commit', async () => {
-    // The real Call reads the real gameStore SINGLETON (not this test's fake
-    // store hook) and self-gates on screen === 'published' | 'call'. Driving
-    // that singleton onto 'published' is what makes this an end-to-end pin of
-    // the DEFAULT rather than of an injected stand-in: the prompt below is
-    // Call.tsx's own <h1>, rendered by the component Published imports.
-    gameStore.setState({ screen: 'published' });
-    renderPublished(); // no callScreen override -> uses the real Call
-    // The one await is the locale bundle, which every test in this file waits
-    // for; the overlay itself is asserted synchronously below.
-    await waitFor(() => expect(screen.getByText('Face the truth')).toBeTruthy());
-    fireEvent.click(screen.getByText('Face the truth'));
-
-    // No `await`, deliberately, and that IS the gr6-083 assertion: with a
-    // static import there is nothing to wait for. Under the dynamic loader
-    // this needed a waitFor(), because the overlay's first commit was EMPTY —
-    // which is also what made focus move twice per open.
-    const dialog = screen.getByRole('dialog');
-    const prompt = dialog.querySelector('#ph-call-prompt');
-    expect(prompt?.textContent).toBe(enCopy['call.prompt']);
-    // gr6-015: the dialog is named by that question, not by the eyebrow.
-    expect(dialog.getAttribute('aria-labelledby')).toBe('ph-call-prompt');
-    expect(dialog.getAttribute('aria-label')).toBeNull();
-    // ...and there is exactly ONE dialog in the tree: the overlay. The Call
-    // section inside it is a named region now, never a nested dialog.
-    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(container.querySelector('.ph-published__cover')?.hasAttribute('inert')).toBe(false);
+    expect(makeCall).not.toHaveBeenCalled();
+    expect(store.getState().confidence).toBeNull();
+    expect(store.getState().reveal).toBeNull();
   });
 });

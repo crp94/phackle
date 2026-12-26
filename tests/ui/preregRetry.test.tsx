@@ -84,6 +84,7 @@ function rejectOnceThenHang(): EngineClient {
       if (extendCalls === 1) return Promise.reject(new Error('engine worker crashed'));
       return new Promise<ExtendInfo>(() => {});
     }),
+    audit: vi.fn().mockRejectedValue(new Error('no audit in this test')),
     reveal: vi.fn().mockResolvedValue(makeRevealPayload()),
     onCrash: vi.fn(),
   };

@@ -80,6 +80,16 @@ describe('App header nav — stats/legend/about, a local page-state (not the gam
     expect(screen.queryByTestId('game-child')).toBeNull();
   });
 
+  it('Past days: clicking the nav button swaps <main> to the archive page', async () => {
+    await renderApp();
+    fireEvent.click(screen.getByRole('button', { name: 'Past days' }));
+    expect(screen.getByTestId('archive-screen')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Past days' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByTestId('game-child')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.getByTestId('game-child')).toBeTruthy();
+  });
+
   it('marks the current nav page with aria-pressed=true, and the others false', async () => {
     await renderApp();
     fireEvent.click(screen.getByRole('button', { name: 'Legend' }));
@@ -143,7 +153,7 @@ describe('App header — Home/Play affordances', () => {
     await renderApp();
     expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
 
-    for (const page of ['Stats', 'Legend', 'About']) {
+    for (const page of ['Past days', 'Stats', 'Legend', 'About']) {
       fireEvent.click(screen.getByRole('button', { name: page }));
       expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
     }
@@ -155,7 +165,7 @@ describe('App header — Home/Play affordances', () => {
 
   it('returns from every nav page in one tap', async () => {
     await renderApp();
-    for (const page of ['Stats', 'Legend', 'About']) {
+    for (const page of ['Past days', 'Stats', 'Legend', 'About']) {
       fireEvent.click(screen.getByRole('button', { name: page }));
       expect(screen.queryByTestId('game-child')).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Play' }));
@@ -188,6 +198,9 @@ const fakeClient: EngineClient = {
   init: async () => ({ scenarioIndex: 0, n: 200 }),
   runSpec: async () => result(0.2),
   extend: async () => ({ n: 250 }),
+  audit: async () => {
+    throw new Error('no audit in this test');
+  },
   reveal: async () => {
     throw new Error('not reached');
   },
@@ -301,17 +314,17 @@ describe('gr6-060 — the nav row keeps its coordinates when PLAY appears', () =
   const navLabels = () =>
     Array.from(document.querySelectorAll('.ph-header__nav .ph-seg')).map((b) => b.textContent);
 
-  it('appends PLAY rather than prepending it: the three page tabs never change index', async () => {
+  it('appends PLAY rather than prepending it: the page tabs never change index', async () => {
     await renderApp();
-    expect(navLabels()).toEqual(['Stats', 'Legend', 'About']);
+    expect(navLabels()).toEqual(['Past days', 'Stats', 'Legend', 'About']);
 
     fireEvent.click(screen.getByRole('button', { name: 'Stats' }));
-    expect(navLabels()).toEqual(['Stats', 'Legend', 'About', 'Play']);
+    expect(navLabels()).toEqual(['Past days', 'Stats', 'Legend', 'About', 'Play']);
 
     // The property that matters, stated as the thing a finger experiences:
     // every tab that existed before is still at the same index afterwards.
     fireEvent.click(screen.getByRole('button', { name: 'Legend' }));
-    expect(navLabels().slice(0, 3)).toEqual(['Stats', 'Legend', 'About']);
+    expect(navLabels().slice(0, 4)).toEqual(['Past days', 'Stats', 'Legend', 'About']);
   });
 });
 

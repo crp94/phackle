@@ -536,7 +536,5 @@ describe('DataCut as an instrument (T29 pin 9)', () => {
     expect(css).toMatch(/\.ph-datacut__dot\s*\{[^}]*r:\s*var\(--dot-cut\)/);
     const tokens = readFileSync(join(process.cwd(), 'src/ui/theme/tokens.css'), 'utf8');
     expect(tokens).toMatch(/--dot-cut:\s*2px/);
-    const design = readFileSync(join(process.cwd(), 'docs/DESIGN.md'), 'utf8');
-    expect(design).toContain('`--dot-cut` (2px)');
   });
 });

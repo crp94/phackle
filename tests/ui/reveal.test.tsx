@@ -79,6 +79,7 @@ function fakeClient(revealPayload: RevealPayload) {
     init: async () => ({ scenarioIndex: 0, n: 200 }),
     runSpec: async () => result(0.01),
     extend: async () => ({ n: 250 }),
+    audit: async () => ({ check: 'replicate', fits: [] }),
     reveal: async () => revealPayload,
     onCrash: () => {},
   };
@@ -108,7 +109,7 @@ async function mountReveal(
   // decides `puzzleNumber` (and therefore which subline the §4.5 banks
   // rotate to), and a pre-EPOCH date makes that number negative. Both
   // default to what every existing caller already got.
-  opts: { path?: 'abandon' | 'submit'; call?: 'real' | 'noise'; iso?: string; practice?: boolean } = {}
+  opts: { path?: 'abandon' | 'submit'; confidence?: number; iso?: string; practice?: boolean } = {}
 ) {
   const p = payload(over);
   const view = render(
@@ -129,8 +130,9 @@ async function mountReveal(
     if ((opts.path ?? 'submit') === 'abandon') await live().abandon();
     else await live().submit();
   });
+  if ((opts.path ?? 'submit') === 'submit') act(() => live().openAudit());
   await act(async () => {
-    await live().makeCall(opts.call ?? 'noise');
+    await live().makeCall(opts.confidence ?? 0.1);
   });
   await waitFor(() => expect(view.container.querySelector('[data-block="truth"]')).not.toBeNull());
   return view;
@@ -547,19 +549,23 @@ describe('§2.7.4 the verdict stamp', () => {
 });
 
 describe('§2.7.5 call resolution', () => {
-  it('confirms a correct "noise" call on a null day', async () => {
-    const { container } = await mountReveal({ dayType: 'null' }, { call: 'noise' });
-    expect(blockText(container, 'call')).toContain(copy['reveal.callCorrect']);
+  it('pays for doubt on a null day', async () => {
+    const { container } = await mountReveal({ dayType: 'null' }, { confidence: 0.1 });
+    expect(blockText(container, 'call')).toBe('You said 10% likely. It was not real: 96 points.');
   });
 
-  it('marks a "real" call on a null day wrong', async () => {
-    const { container } = await mountReveal({ dayType: 'null' }, { call: 'real' });
-    expect(blockText(container, 'call')).toContain(copy['reveal.callIncorrect']);
+  it('charges for certainty on a null day', async () => {
+    const { container } = await mountReveal({ dayType: 'null' }, { confidence: 0.9 });
+    expect(blockText(container, 'call')).toBe('You said 90% likely. It was not real: \u2212224 points.');
   });
 
-  it('confirms a correct "real" call on an effect day', async () => {
-    const { container } = await mountReveal({ dayType: 'effect', trueOutcome: 1, trueBeta: 0.2 }, { call: 'real' });
-    expect(blockText(container, 'call')).toContain(copy['reveal.callCorrect']);
+  it('counts a finding as real only when the day replicates it', async () => {
+    const effect = { dayType: 'effect', trueOutcome: 0, trueBeta: 0.2 } as const;
+    const right = await mountReveal({ ...effect, stamp: 'REPLICATED' }, { confidence: 0.9 });
+    expect(blockText(right.container, 'call')).toBe('You said 90% likely. It was real: 96 points.');
+    cleanup();
+    const wrongOutcome = await mountReveal({ ...effect, stamp: 'RETRACTED' }, { confidence: 0.9 });
+    expect(blockText(wrongOutcome.container, 'call')).toContain('It was not real');
   });
 });
 
@@ -819,8 +825,9 @@ describe('T33 — reveal to summary, end to end through the real router', () => 
     await act(async () => {
       await live().submit();
     });
+    act(() => live().openAudit());
     await act(async () => {
-      await live().makeCall('noise');
+      await live().makeCall(0.1);
     });
     await waitFor(() => expect(view.container.querySelector('[data-block="fig2"]')).not.toBeNull());
     return view;

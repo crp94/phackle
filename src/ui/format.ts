@@ -1,3 +1,4 @@
+import type { TFunction } from '../i18n/t';
 // gr6-074 — ONE PLACE THAT KNOWS WHAT A MINUS SIGN IS.
 //
 // This product typesets ≥, ×, ·, β and α correctly and then printed its
@@ -31,4 +32,15 @@ export const MINUS = '−';
  */
 export function typographicMinus(formatted: string): string {
   return formatted.startsWith('-') ? MINUS + formatted.slice(1) : formatted;
+}
+
+/** A p-value as text, in the dial's own two forms. */
+export function formatP(p: number, t: TFunction): string {
+  return p < 0.001 ? t('lab.pBelow') : t('lab.pEquals', { p: p.toFixed(3) });
+}
+
+/** A unit that starts with a digit ("1-10 scale") would run into the number
+ * before it, so it goes in brackets. */
+export function bracketUnit(unit: string): string {
+  return /^\d/.test(unit) ? `(${unit})` : unit;
 }

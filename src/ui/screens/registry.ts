@@ -5,7 +5,7 @@
 import type { ComponentType } from 'react';
 import type { Screen } from '../../game/store';
 import { Lab } from './Lab';
-import { Call } from './Call';
+import { Audit } from './Audit';
 import { Reveal } from './Reveal';
 import { Briefing } from './Briefing';
 import { Published } from './Published';
@@ -16,7 +16,7 @@ export const SCREENS: Record<Screen, ComponentType> = {
   briefing: Briefing,
   lab: Lab,
   published: Published,
-  call: Call,
+  audit: Audit,
   reveal: Reveal,
   summary: SummaryScreen,
   // T18: Prereg Mode's own screen, reached from 'briefing' via

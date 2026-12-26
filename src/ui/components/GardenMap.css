@@ -1,0 +1,30 @@
+.ph-garden {
+  margin: var(--space-16) 0 0;
+}
+
+.ph-garden svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ph-garden__cell {
+  fill: var(--rule);
+}
+
+.ph-garden__seen {
+  fill: var(--ink);
+}
+
+.ph-garden__seen--sig {
+  fill: var(--assist-green);
+}
+
+.ph-garden__caption {
+  max-width: var(--measure);
+  margin-block-start: var(--space-8);
+  font-family: var(--font-ui);
+  font-size: var(--text-13);
+  line-height: var(--leading-ui);
+  color: var(--muted);
+}

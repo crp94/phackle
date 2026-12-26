@@ -73,6 +73,7 @@ function makeFakeClient(): EngineClient {
     init: vi.fn().mockResolvedValue({ scenarioIndex: 0, n: 200 } satisfies InitInfo),
     runSpec: vi.fn().mockResolvedValue(makeResult()),
     extend: vi.fn().mockResolvedValue({ n: 250 } satisfies ExtendInfo),
+    audit: vi.fn().mockRejectedValue(new Error('no audit in this test')),
     reveal: vi.fn().mockResolvedValue(makeRevealPayload()),
     onCrash: vi.fn(),
   };
@@ -139,7 +140,7 @@ describe('SpecControls', () => {
     expect(unchecked.getAttribute('tabindex')).toBe('-1');
   });
 
-  it('ArrowRight moves selection to the next option and fires onChange with the updated spec', async () => {
+  it('ArrowRight moves focus to the next option without selecting it', async () => {
     const onChange = vi.fn();
     render(
       <LocaleProvider>
@@ -147,13 +148,15 @@ describe('SpecControls', () => {
       </LocaleProvider>
     );
     await screen.findAllByRole('radiogroup');
-    const twoTailed = screen.getByRole('radio', { name: 'Two-tailed' });
-    twoTailed.focus();
-    fireEvent.keyDown(twoTailed, { key: 'ArrowRight' });
-    expect(onChange).toHaveBeenCalledWith({ ...DEFAULT_SPEC, tails: 'one' });
+    const from = screen.getByRole('radio', { name: 'Two-tailed' });
+    from.focus();
+    fireEvent.keyDown(from, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'One-tailed' }));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(from.getAttribute('aria-checked')).toBe('true');
   });
 
-  it('ArrowRight wraps from the last option back to the first', async () => {
+  it('ArrowRight wraps focus from the last option to the first', async () => {
     const onChange = vi.fn();
     render(
       <LocaleProvider>
@@ -161,13 +164,15 @@ describe('SpecControls', () => {
       </LocaleProvider>
     );
     await screen.findAllByRole('radiogroup');
-    const oneTailed = screen.getByRole('radio', { name: 'One-tailed' });
-    oneTailed.focus();
-    fireEvent.keyDown(oneTailed, { key: 'ArrowRight' });
-    expect(onChange).toHaveBeenCalledWith({ ...DEFAULT_SPEC, tails: 'two' });
+    const from = screen.getByRole('radio', { name: 'One-tailed' });
+    from.focus();
+    fireEvent.keyDown(from, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Two-tailed' }));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(from.getAttribute('aria-checked')).toBe('true');
   });
 
-  it('ArrowLeft moves to the previous option, wrapping from the first to the last', async () => {
+  it('ArrowLeft wraps focus from the first option to the last', async () => {
     const onChange = vi.fn();
     render(
       <LocaleProvider>
@@ -175,23 +180,62 @@ describe('SpecControls', () => {
       </LocaleProvider>
     );
     await screen.findAllByRole('radiogroup');
-    const twoTailed = screen.getByRole('radio', { name: 'Two-tailed' }); // first of two
-    twoTailed.focus();
-    fireEvent.keyDown(twoTailed, { key: 'ArrowLeft' });
-    expect(onChange).toHaveBeenCalledWith({ ...DEFAULT_SPEC, tails: 'one' });
+    const from = screen.getByRole('radio', { name: 'Two-tailed' });
+    from.focus();
+    fireEvent.keyDown(from, { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'One-tailed' }));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(from.getAttribute('aria-checked')).toBe('true');
   });
 
-  it('moves focus to the newly-selected option on an arrow key', async () => {
+  it('ArrowDown moves focus like ArrowRight', async () => {
+    const onChange = vi.fn();
     render(
       <LocaleProvider>
-        <SpecControls spec={DEFAULT_SPEC} onChange={vi.fn()} scenario={scenario} disabled={false} />
+        <SpecControls spec={DEFAULT_SPEC} onChange={onChange} scenario={scenario} disabled={false} />
       </LocaleProvider>
     );
     await screen.findAllByRole('radiogroup');
-    const twoTailed = screen.getByRole('radio', { name: 'Two-tailed' });
-    twoTailed.focus();
-    fireEvent.keyDown(twoTailed, { key: 'ArrowRight' });
-    expect(document.activeElement?.textContent).toBe('One-tailed');
+    const from = screen.getByRole('radio', { name: 'Two-tailed' });
+    from.focus();
+    fireEvent.keyDown(from, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'One-tailed' }));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(from.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('ArrowUp moves focus like ArrowLeft', async () => {
+    const onChange = vi.fn();
+    render(
+      <LocaleProvider>
+        <SpecControls spec={DEFAULT_SPEC} onChange={onChange} scenario={scenario} disabled={false} />
+      </LocaleProvider>
+    );
+    await screen.findAllByRole('radiogroup');
+    const from = screen.getByRole('radio', { name: 'Two-tailed' });
+    from.focus();
+    fireEvent.keyDown(from, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'One-tailed' }));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(from.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('selects the focused option on its native button press (Space or Enter)', async () => {
+    const onChange = vi.fn();
+    render(
+      <LocaleProvider>
+        <SpecControls spec={DEFAULT_SPEC} onChange={onChange} scenario={scenario} disabled={false} />
+      </LocaleProvider>
+    );
+    await screen.findAllByRole('radiogroup');
+    const from = screen.getByRole('radio', { name: 'Two-tailed' });
+    from.focus();
+    fireEvent.keyDown(from, { key: 'ArrowRight' });
+    const to = document.activeElement as HTMLButtonElement;
+    expect(to.tagName).toBe('BUTTON');
+    fireEvent.click(to); // Space/Enter on a <button> is a native click
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith({ ...DEFAULT_SPEC, tails: 'one' });
   });
 
   it('clicking an option calls onChange with the updated spec (covariates: both)', async () => {
@@ -462,7 +506,7 @@ describe('Lab', () => {
     expect(screen.getByTestId('pvalue-dial')).toBeTruthy();
   });
 
-  it('an arrow-key move on a radiogroup fires exactly one debounced runSpec after settling', async () => {
+  it('arrowing runs nothing; selecting the focused option runs exactly once after settling', async () => {
     const client = makeFakeClient();
     render(
       <LocaleProvider>
@@ -476,7 +520,13 @@ describe('Lab', () => {
     twoTailed.focus();
     fireEvent.keyDown(twoTailed, { key: 'ArrowRight' });
 
-    // Still debouncing immediately after the key press.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, DEBOUNCE_MS + 100));
+    });
+    expect((client.runSpec as Mock).mock.calls.length).toBe(callsBefore);
+
+    fireEvent.click(document.activeElement as HTMLElement);
+    // Still debouncing immediately after the press.
     expect((client.runSpec as Mock).mock.calls.length).toBe(callsBefore);
 
     await waitFor(() => expect((client.runSpec as Mock).mock.calls.length).toBe(callsBefore + 1), {
@@ -620,10 +670,10 @@ describe('Lab', () => {
     const abandonBtn = await screen.findByRole('button', { name: enCopy['lab.reportNull'] });
     expect((abandonBtn as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(abandonBtn);
-    await waitFor(() => expect(gameStore.getState().screen).toBe('call'));
+    await waitFor(() => expect(gameStore.getState().screen).toBe('audit'));
   });
 
-  it('lays out results before controls in the DOM (mobile: results pinned top)', async () => {
+  it('orders the DOM question, intro, dial, controls, results, actions', async () => {
     const client = makeFakeClient();
     const { container } = render(
       <LocaleProvider>
@@ -634,10 +684,60 @@ describe('Lab', () => {
     await screen.findByTestId('lab-screen');
     const lab = container.querySelector('[data-testid="lab-screen"]') as HTMLElement;
     const children = Array.from(lab.children);
-    const resultsIdx = children.findIndex((c) => c.querySelector('[data-testid="pvalue-dial"]'));
-    const controlsIdx = children.findIndex((c) => c.querySelector('[role="radiogroup"]'));
-    expect(resultsIdx).toBeGreaterThanOrEqual(0);
-    expect(controlsIdx).toBeGreaterThan(resultsIdx);
+    const order = ['question', 'intro', 'dial', 'controls', 'results', 'actions'].map((part) =>
+      children.findIndex((c) => c.classList.contains(`ph-lab__${part}`))
+    );
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((x, y) => x - y));
+  });
+
+  it('keeps Submit and Collect disabled until the shown result matches the selected spec', async () => {
+    const client = makeFakeClient();
+    (client.runSpec as Mock).mockImplementation(async (spec: Spec) => makeResult({ spec, p: 0.01 }));
+    render(
+      <LocaleProvider>
+        <Lab />
+      </LocaleProvider>
+    );
+    await bootIntoLab(client);
+    const submit = () => screen.getByRole('button', { name: enCopy['lab.submit'] }) as HTMLButtonElement;
+    const collect = () => screen.getByRole('button', { name: /Collect \d+ more/ }) as HTMLButtonElement;
+    await waitFor(() => expect(submit().disabled).toBe(false));
+
+    fireEvent.click(screen.getByRole('radio', { name: 'One-tailed' }));
+    // Inside the debounce window: the number on screen is the old analysis.
+    expect(submit().disabled).toBe(true);
+    expect(collect().disabled).toBe(true);
+    expect(screen.queryByTestId('lab-submit-status')).toBeNull();
+
+    await waitFor(() => expect(submit().disabled).toBe(false), { timeout: DEBOUNCE_MS + 1000 });
+    expect(collect().disabled).toBe(false);
+    expect(gameStore.getState().result?.spec.tails).toBe('one');
+  });
+
+  it('counts the analyses seen on the garden map', async () => {
+    const client = makeFakeClient();
+    (client.runSpec as Mock).mockImplementation(async (spec: Spec) =>
+      makeResult({ spec, p: spec.tails === 'one' ? 0.01 : 0.3 })
+    );
+    render(
+      <LocaleProvider>
+        <Lab />
+      </LocaleProvider>
+    );
+    await bootIntoLab(client);
+    const map = () => within(screen.getByTestId('garden-map')).getByRole('img').getAttribute('aria-label');
+    const label = (k: number, sig: number) =>
+      enCopy['lab.gardenLabel'].replace('{k}', String(k)).replace('{total}', '1792').replace('{sig}', String(sig));
+    await waitFor(() => expect(map()).toBe(label(1, 0)));
+
+    fireEvent.click(screen.getByRole('radio', { name: 'One-tailed' }));
+    await waitFor(() => expect(map()).toBe(label(2, 1)), { timeout: DEBOUNCE_MS + 1000 });
+
+    // Back to a cell already filled: no new analysis.
+    fireEvent.click(screen.getByRole('radio', { name: 'Two-tailed' }));
+    await waitFor(() => expect(gameStore.getState().result?.spec.tails).toBe('two'), { timeout: DEBOUNCE_MS + 1000 });
+    expect(map()).toBe(label(2, 1));
   });
 });
 
@@ -973,7 +1073,7 @@ describe('Lab data figure (T31)', () => {
 // ---------------------------------------------------------------------------
 
 describe('T29 pin 1 — dial-alone-sticky DOM structure', () => {
-  it('makes the dial block a direct child of .ph-lab, ahead of both panes', async () => {
+  it('makes the dial block a direct child of .ph-lab, ahead of the controls and the results', async () => {
     const client = makeFakeClient();
     const { container } = render(
       <LocaleProvider>
@@ -992,10 +1092,10 @@ describe('T29 pin 1 — dial-alone-sticky DOM structure', () => {
     // A DIRECT child: its containing block has to span the controls, or a
     // sticky dial cannot stay on screen while a knob at the bottom is turned.
     expect(dialIdx).toBeGreaterThanOrEqual(0);
-    // ...ahead of the results pane and the controls — the stacked mobile
+    // ...ahead of the controls and the results pane — the stacked mobile
     // reading order, and what the >=768px grid then re-forms into two panes.
-    expect(resultsIdx).toBeGreaterThan(dialIdx);
-    expect(controlsIdx).toBeGreaterThan(resultsIdx);
+    expect(controlsIdx).toBeGreaterThan(dialIdx);
+    expect(resultsIdx).toBeGreaterThan(controlsIdx);
   });
 
   it('keeps the sticky block to the numeral and n/df — nothing that would make it tall', async () => {

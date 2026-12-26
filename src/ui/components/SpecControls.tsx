@@ -11,7 +11,21 @@ import { useLocale } from '../../i18n/LocaleProvider';
 import { RadioGroup } from './RadioGroup';
 import type { Outcome, Spec } from '../../engine/types';
 import type { Scenario } from '../../content/types';
+import type { CopyKey } from '../../content/en/copy';
+import { AXES } from '../../engine/specGrid';
 import './SpecControls.css';
+
+/** The one map from a subgroup to its label, for anything that names one. */
+// eslint-disable-next-line react-refresh/only-export-components
+export const SUBGROUP_LABEL: Record<Spec['subgroup'], CopyKey> = {
+  all: 'lab.subgroupAll',
+  age_lt40: 'lab.subgroupAgeLt40',
+  age_ge40: 'lab.subgroupAgeGe40',
+  exp_high: 'lab.subgroupExpHigh',
+  exp_low: 'lab.subgroupExpLow',
+  urban: 'lab.subgroupUrban',
+  rural: 'lab.subgroupRural',
+};
 
 export interface SpecControlsProps {
   spec: Spec;
@@ -54,15 +68,7 @@ export function SpecControls({ spec, onChange, scenario, disabled }: SpecControl
         value={spec.subgroup}
         disabled={disabled}
         onChange={(subgroup) => onChange({ ...spec, subgroup })}
-        options={[
-          { value: 'all', label: t('lab.subgroupAll') },
-          { value: 'age_lt40', label: t('lab.subgroupAgeLt40') },
-          { value: 'age_ge40', label: t('lab.subgroupAgeGe40') },
-          { value: 'exp_high', label: t('lab.subgroupExpHigh') },
-          { value: 'exp_low', label: t('lab.subgroupExpLow') },
-          { value: 'urban', label: t('lab.subgroupUrban') },
-          { value: 'rural', label: t('lab.subgroupRural') },
-        ]}
+        options={AXES.subgroup.map((value) => ({ value, label: t(SUBGROUP_LABEL[value]) }))}
       />
       <RadioGroup<CovariateChoice>
         name="covariates"

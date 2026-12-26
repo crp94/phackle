@@ -3,9 +3,9 @@
 // and the estimate (CoefPlot) update, with a live ForkTrail and the two exit
 // actions — SUBMIT TO JOURNAL (gated on a settled, valid, significant
 // result) and "Report a null result" (always available).
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useLocale } from '../../i18n/LocaleProvider';
-import { useGameStore } from '../../game/store';
+import { isSettled, useGameStore } from '../../game/store';
 import { loadState, saveSettings } from '../../game/storage';
 import { N_SCHEDULE } from '../../game/tuning';
 import { SpecControls } from '../components/SpecControls';
@@ -13,6 +13,8 @@ import { PValueDial, PValueDialCaption } from '../components/PValueDial';
 import { CoefPlot } from '../components/CoefPlot';
 import { DataCut } from '../components/DataCut';
 import { ForkTrail } from '../components/ForkTrail';
+import { GardenMap } from '../components/GardenMap';
+import { specKey } from '../../engine/specGrid';
 import type { PlayerAction } from '../../engine/types';
 import './Lab.css';
 
@@ -54,6 +56,11 @@ export function Lab() {
   // dismissed, which is the right default for both a fresh install and a
   // state written before the field existed. Declared above the `scenario`
   // early return: hooks may not sit behind a conditional.
+  const resultLog = useGameStore((s) => s.resultLog);
+  const seen = useMemo(
+    () => (result ? [...resultLog, { key: specKey(result.spec), p: result.p, valid: result.valid }] : resultLog),
+    [resultLog, result]
+  );
   const [introSeen, setIntroSeen] = useState(() => loadState().settings.introSeen === true);
 
   function dismissIntro() {
@@ -67,10 +74,15 @@ export function Lab() {
   const scenario = content?.scenarios[scenarioIndex];
   if (!scenario) return null;
 
+  // The figures label what they DRAW, which trails the controls by one run.
+  const shown = result?.spec ?? spec;
   const peeks = countPeeks(log);
-  const canSubmit = !!result && result.valid && result.p < 0.05 && !pending;
+  // `settled`: the number on screen belongs to the controls on screen. False
+  // for the debounce window after a change, when neither action may fire.
+  const settled = isSettled({ spec, result });
+  const canSubmit = !!result && result.valid && result.p < 0.05 && !pending && settled;
   const atMaxN = N_SCHEDULE.indexOf(n) === N_SCHEDULE.length - 1;
-  const canCollectMore = !atMaxN && !pending && !!result;
+  const canCollectMore = !atMaxN && !pending && !!result && settled;
 
   return (
     <section className="ph-page ph-lab" data-testid="lab-screen">
@@ -100,6 +112,25 @@ export function Lab() {
         <h1 className="ph-lab__question-text">{scenario.question}</h1>
       </header>
 
+      {/* Native <details>: collapsible with no JavaScript and no animation
+          (R5.2's register does not list it, and R5.5 names accordion slides
+          outright). Open by default — a first-timer must not have to
+          discover the instructions — and gone for good once dismissed. */}
+      {introSeen ? null : (
+        <details className="ph-lab__intro" data-testid="lab-intro" open>
+          <summary className="ph-lab__intro-title ph-focusable ph-label">{t('lab.howThisWorks.title')}</summary>
+          <ol className="ph-lab__intro-steps">
+            {HOW_TO_PLAY_STEPS.map((key) => (
+              <li key={key} className="ph-lab__intro-step" data-testid="lab-intro-step">
+                {t(key)}
+              </li>
+            ))}
+          </ol>
+          <button type="button" className="ph-lab__intro-dismiss ph-focusable" onClick={dismissIntro}>
+            {t('lab.howThisWorks.dismiss')}
+          </button>
+        </details>
+      )}
       {/* T29 pin 1 (controller ruling, dial-alone-sticky): the DIAL BLOCK —
           the numeral and its n/df line, nothing else — is a direct child of
           .ph-lab so its containing block spans the controls too, which is
@@ -111,28 +142,18 @@ export function Lab() {
         <PValueDial result={result} pending={pending} />
       </div>
 
+      {/* Right under the dial, so that on a phone the knobs and the number they
+          move are on screen together. The figures come after them. */}
+      <div className="ph-lab__controls">
+        <SpecControls spec={spec} onChange={changeSpec} scenario={scenario} disabled={false} />
+      </div>
       <div className="ph-lab__results">
         <PValueDialCaption />
-        {/* Native <details>: collapsible with no JavaScript and no animation
-            (R5.2's register does not list it, and R5.5 names accordion slides
-            outright). Open by default — a first-timer must not have to
-            discover the instructions — and gone for good once dismissed. */}
-        {introSeen ? null : (
-          <details className="ph-lab__intro" data-testid="lab-intro" open>
-            <summary className="ph-lab__intro-title ph-focusable ph-label">{t('lab.howThisWorks.title')}</summary>
-            <ol className="ph-lab__intro-steps">
-              {HOW_TO_PLAY_STEPS.map((key) => (
-                <li key={key} className="ph-lab__intro-step" data-testid="lab-intro-step">
-                  {t(key)}
-                </li>
-              ))}
-            </ol>
-            <button type="button" className="ph-lab__intro-dismiss ph-focusable" onClick={dismissIntro}>
-              {t('lab.howThisWorks.dismiss')}
-            </button>
-          </details>
-        )}
-        <CoefPlot result={result} unit={scenario.outcomeUnits[spec.outcome]} />
+        <CoefPlot
+          result={result}
+          unit={shown.transform === 'log1p' ? t('lab.logUnit') : scenario.outcomeUnits[shown.outcome]}
+        />
+        {shown.transform === 'log1p' ? <p className="ph-lab__footnote">{t('lab.logNote')}</p> : null}
         {/* Master spec §2.4's "tiny scatter/box visual of the current cut" —
             the sample the two figures above are built from, with the excluded
             points still drawn. */}
@@ -200,6 +221,7 @@ export function Lab() {
             Armitage wink after the second), and R8.3 does not want a second
             typographic voice down here competing with the dial. */}
         {peeks >= 2 ? <p className="ph-lab__footnote">{t('lab.peekFootnoteArmitage')}</p> : null}
+        <GardenMap seen={seen} />
         <ForkTrail log={log} mode={mode} />
         {/* T31 fix round (review finding 4, "RESTORED REQUIREMENT"): the
             trail's own emoji are otherwise unexplained anywhere in the Lab —
@@ -258,9 +280,6 @@ export function Lab() {
         <button type="button" className="ph-lab__abandon ph-focusable" onClick={() => void abandon()}>
           {t('lab.reportNull')}
         </button>
-      </div>
-      <div className="ph-lab__controls">
-        <SpecControls spec={spec} onChange={changeSpec} scenario={scenario} disabled={false} />
       </div>
     </section>
   );

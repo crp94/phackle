@@ -1,0 +1,50 @@
+.ph-calibration__text {
+  max-width: var(--measure);
+  margin: var(--space-12) 0 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-15);
+  line-height: var(--leading-ui);
+  color: var(--muted);
+}
+
+.ph-calibration__plot {
+  display: block;
+  width: 100%;
+  max-width: 19rem;
+  height: auto;
+  margin-block-start: var(--space-16);
+}
+
+.ph-calibration__grid {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+
+.ph-calibration__ideal {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+.ph-calibration__tick {
+  font-family: var(--font-mono);
+  font-size: var(--text-13);
+  fill: var(--muted);
+}
+
+.ph-calibration__dot {
+  fill: var(--ink);
+  stroke: var(--paper);
+  stroke-width: 2;
+}
+
+.ph-calibration__rows {
+  margin: var(--space-12) 0 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-13);
+  line-height: var(--leading-prose);
+  color: var(--ink);
+}

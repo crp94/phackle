@@ -34,13 +34,15 @@ import { JOURNAL_VOLUME, issueLabel } from './masthead';
 import StatsScreen from './screens/Stats';
 import LegendScreen from './screens/Legend';
 import AboutScreen from './screens/About';
+import ArchiveScreen from './screens/Archive';
+import { LOAD_FAILED } from '../i18n/loadFailed';
 import './App.css';
 
 /** The header nav's own page-state — orthogonal to game/store.ts's `Screen`
  * union entirely. 'game' renders whatever `children` is (the running game
  * machine, whatever screen IT is on); the other three replace <main>'s
  * content with a standalone nav page until its own close button returns here. */
-type NavPage = 'game' | 'stats' | 'legend' | 'about';
+type NavPage = 'game' | 'archive' | 'stats' | 'legend' | 'about';
 
 /** The skip link's target (gr6-017) and R6.6's focus container: one element,
  * one id, so the anchor can never point at a node that is not the one focus
@@ -68,7 +70,7 @@ export interface AppProps {
 }
 
 export default function App({ puzzleNumber, children }: AppProps) {
-  const { content, copy, t, theme, setTheme, locale, setLocale } = useLocale();
+  const { content, copy, loadFailed, t, theme, setTheme, locale, setLocale } = useLocale();
   const boot = useGameStore((s) => s.boot);
   const storePuzzleNumber = useGameStore((s) => s.puzzleNumber);
   // T40 (FINDING F2 — see store.ts's own doc comment on `booted`): the
@@ -87,6 +89,7 @@ export default function App({ puzzleNumber, children }: AppProps) {
   // gr6-022: the header's practice marker, and the issue number it stands
   // next to (which a practice day does not have — src/ui/masthead.ts).
   const practice = useGameStore((s) => s.practice);
+  const archive = useGameStore((s) => s.archive);
   // T35: read ONLY to key the <main> transition below (DESIGN.md R5.2 site
   // 1). App does not route on this and never has — ScreenRouter still owns
   // which screen renders; this is the animation hook, nothing more.
@@ -283,7 +286,8 @@ export default function App({ puzzleNumber, children }: AppProps) {
     if (!content) return undefined;
     function checkRollover() {
       const state = gameStore.getState();
-      if (!state.booted || state.iso === localIsoDate()) {
+      // A practice puzzle or a past day is not "yesterday's": nothing expires.
+      if (!state.booted || state.practice || state.iso === localIsoDate()) {
         // Either there is no day yet, or the day on screen IS today. Nothing
         // is stale, so the notice retires itself — including after a re-boot
         // below, which is what stops it flashing on the briefing.
@@ -327,6 +331,26 @@ export default function App({ puzzleNumber, children }: AppProps) {
   // this line may render until it resolves — not the header, not `children` —
   // because `t()` falls back to raw copy *keys* pre-load, and rendering those
   // would be exactly the "text flash" this gate exists to prevent.
+  if (loadFailed) {
+    // No language bundle means no copy catalog, so this one screen carries its
+    // own words, in all three languages.
+    return (
+      <div className="ph-app">
+        <main className="ph-screen" id={MAIN_ID}>
+          <section className="ph-page ph-page--titled ph-boot-error" role="alert" data-testid="app-load-failed">
+            {LOAD_FAILED.map(({ lang, text }) => (
+              <p key={lang} lang={lang} className="ph-boot-error__title">
+                {text}
+              </p>
+            ))}
+            <button type="button" className="ph-boot-error__reload ph-focusable ph-label" onClick={() => window.location.reload()}>
+              {LOAD_FAILED.map(({ reload }) => reload).join(' / ')}
+            </button>
+          </section>
+        </main>
+      </div>
+    );
+  }
   if (!content || !copy) {
     return <div className="ph-app" aria-busy="true" data-testid="app-loading" />;
   }
@@ -421,7 +445,22 @@ export default function App({ puzzleNumber, children }: AppProps) {
   const displayedPuzzleNumber = storePuzzleNumber || puzzleNumber;
 
   const backToGame = () => setPage('game');
-  const nav: AppNav = { viewStats: () => setPage('stats') };
+  function play(iso: string, opts: { practice: boolean; archive?: boolean }) {
+    if (!content) return;
+    // A crashed worker never answers again, so it is replaced, not reused.
+    if (clientRef.current === null || gameStore.getState().error !== null) clientRef.current = createEngineClient();
+    setPage('game');
+    setNewDayPending(false);
+    window.scrollTo(0, 0);
+    void boot(clientRef.current, iso, { ...opts, mode: 'hack', scenarioCount: content.scenarios.length });
+  }
+  const nav: AppNav = {
+    viewStats: () => setPage('stats'),
+    viewArchive: () => setPage('archive'),
+    playPractice: () => play(localIsoDate(), { practice: true }),
+    playDay: (iso) => play(iso, { practice: true, archive: true }),
+    playToday: () => play(localIsoDate(), { practice: false }),
+  };
 
   return (
     <div className="ph-app">
@@ -462,7 +501,7 @@ export default function App({ puzzleNumber, children }: AppProps) {
             <span className="ph-header__wordmark">P-hackle</span>
           </button>
           <span className="ph-header__vol">
-            {t('briefing.vol', { volume: JOURNAL_VOLUME, issue: issueLabel(displayedPuzzleNumber, practice) })}
+            {t('briefing.vol', { volume: JOURNAL_VOLUME, issue: issueLabel(displayedPuzzleNumber, practice && !archive) })}
           </span>
           {/* gr6-022 — PRACTICE MODE, MADE VISIBLE.
               Practice mode reaches a player two ways (daily.ts's isPractice):
@@ -483,7 +522,7 @@ export default function App({ puzzleNumber, children }: AppProps) {
               the number it qualifies. */}
           {practice ? (
             <span className="ph-header__practice ph-label" data-testid="app-practice-marker">
-              {t('nav.practiceMode')}
+              {t(archive ? 'nav.archiveDay' : 'nav.practiceMode')}
             </span>
           ) : null}
         </p>
@@ -494,6 +533,9 @@ export default function App({ puzzleNumber, children }: AppProps) {
               The theme/locale controls beside it stay role="group": they
               choose a setting, they do not navigate anywhere. */}
           <nav className="ph-header__nav">
+            <button type="button" className="ph-seg ph-focusable" aria-pressed={page === 'archive'} onClick={() => setPage('archive')}>
+              {t('nav.archive')}
+            </button>
             <button type="button" className="ph-seg ph-focusable" aria-pressed={page === 'stats'} onClick={() => setPage('stats')}>
               {t('nav.stats')}
             </button>
@@ -587,6 +629,7 @@ export default function App({ puzzleNumber, children }: AppProps) {
         <AppNavContext.Provider value={nav}>
           {page === 'game' && children}
           {page === 'stats' && <StatsScreen onClose={backToGame} />}
+          {page === 'archive' && <ArchiveScreen onClose={backToGame} />}
           {page === 'legend' && <LegendScreen onClose={backToGame} />}
           {page === 'about' && <AboutScreen onClose={backToGame} />}
         </AppNavContext.Provider>
