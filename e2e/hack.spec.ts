@@ -18,6 +18,7 @@ import {
   openApp,
   readClipboard,
   readQuestion,
+  sealAnswer,
 } from './harness';
 
 test('a full hacking day: hack to p < .05, publish, call, reveal, and share a spoiler-safe result', async ({
@@ -115,17 +116,16 @@ test('a full hacking day: hack to p < .05, publish, call, reveal, and share a sp
     ).toBe(true);
   }
 
-  // --- THE CALL (§2.6), as an overlay over the cover -----------------------
+  // --- THE AUDIT -----------------------------------------------------------
   await page.locator('.ph-published__cta').click();
-  const overlay = page.locator('.ph-call-overlay');
-  await expect(overlay).toBeVisible();
-  await expect(
-    overlay.locator('.ph-call__option'),
-    'THE CALL OVERLAY OPENED EMPTY: the player was handed a dimmed, focus-trapped dialog with no ' +
-      'question in it (the T29 production-import defect).',
-  ).toHaveCount(2);
-  await expect(page.locator('.ph-published__cover')).toHaveAttribute('inert', '');
-  await overlay.locator('.ph-call__option').first().click();
+  const audit = page.locator('[data-testid="audit-screen"]');
+  await expect(audit).toBeVisible();
+  for (const check of ['replicate', 'fresh']) {
+    await audit.locator(`[data-check="${check}"]`).click();
+    await expect(audit.locator('.ph-audit__line').last()).not.toBeEmpty();
+  }
+  await expect(audit.locator('[data-testid="audit-result"]')).toHaveCount(2);
+  await sealAnswer(page);
 
   // --- REVEAL (§2.7) — the stamp waits for its block to be seen ------------
   const reveal = page.locator('.ph-reveal');

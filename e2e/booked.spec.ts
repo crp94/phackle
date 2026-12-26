@@ -5,7 +5,7 @@
 // animations, no storage policy). Each gets a standing test here so it can
 // only ever be found once.
 import { expect, test, type Page } from '@playwright/test';
-import { enterLab, openApp, publishPinnedSpec } from './harness';
+import { enterLab, openApp, publishPinnedSpec, sealAnswer } from './harness';
 
 // =========================================================================
 // (a) T33 — HEADER OVERFLOW ON A NARROW PHONE
@@ -104,69 +104,13 @@ for (const width of NARROW_WIDTHS) {
 }
 
 // =========================================================================
-// (b) T22 — FOCUS RESTORE AFTER DISMISSING THE CALL OVERLAY
+// (c) THE AUDIT AND THE CHECKS MUST WORK IN dist/
 // =========================================================================
-//
-// THE BUG THIS GUARDS: `closeCall()` used to call `ctaRef.current.focus()` on
-// the line after `setCallOpen(false)`. React had not committed yet, so the
-// cover still carried `inert` — and nothing inside an inert subtree can take
-// focus. The call was a silent no-op and a keyboard player who backed out of
-// the call landed on <body>, then had to walk the entire header to get back
-// to the button they had just left.
-//
-// WHY THIS TEST HAD TO BE HERE AND NOT IN JSDOM: jsdom does not implement
-// inert's focus blocking at all, so `expect(cta).toHaveFocus()` passes there
-// whether the ordering is right or wrong. This assertion is only meaningful
-// in a real browser.
-test('(b) T22 — Escape from the call overlay returns focus to the button that opened it', async ({ page }) => {
-  await openApp(page);
-  await enterLab(page);
-  await publishPinnedSpec(page);
-
-  const cta = page.locator('.ph-published__cta');
-  await cta.focus();
-  await expect(cta).toBeFocused();
-
-  // Opened by the keyboard, the way the player who needs this opens it.
-  await page.keyboard.press('Enter');
-  const overlay = page.locator('.ph-call-overlay');
-  await expect(overlay).toBeVisible();
-  await expect(
-    overlay.locator('.ph-call__option').first(),
-    'THE CALL OVERLAY DID NOT TAKE FOCUS: a modal that opens behind the keyboard leaves the player ' +
-      'tabbing through a cover they cannot see.',
-  ).toBeFocused();
-
-  await page.keyboard.press('Escape');
-  await expect(
-    overlay,
-    'ESCAPE DID NOT CLOSE THE CALL OVERLAY: a focus trap with no keyboard exit is a trap (WCAG 2.1.2).',
-  ).toHaveCount(0);
-
-  await expect(
-    cta,
-    'FOCUS WAS DROPPED ON THE FLOOR: after dismissing the call, focus must return to "Face the ' +
-      'truth". If it went to <body>, the restore ran before React committed the removal of `inert` ' +
-      'and was silently ignored — the exact T22 defect, and one jsdom cannot see.',
-  ).toBeFocused();
-});
-
-// =========================================================================
-// (c) T29 — THE PUBLISHED OVERLAY MUST ACTUALLY CONTAIN THE CALL, IN dist/
-// =========================================================================
-//
-// THE BUG THIS GUARDS: Published loaded its Call screen through a
-// deliberately non-analyzable dynamic specifier. Vite cannot rewrite what it
-// cannot analyze, so in the production build the request went to
-// `/assets/registry`, 404'd, hit the `catch`, and returned null — the overlay
-// opened dimmed, focus-trapped and COMPLETELY EMPTY. Dev and jsdom were both
-// green throughout.
-test('(c) T29 — the call overlay renders real content in the production bundle (no empty overlay)', async ({
-  page,
-}) => {
+test('(c) the audit runs in the production bundle, by keyboard', async ({ page }) => {
   const badResponses: string[] = [];
   page.on('response', (response) => {
-    if (response.status() >= 400) badResponses.push(`${response.status()} ${response.url()}`);
+    // Vercel serves its two analytics scripts itself; a local build has none.
+    if (response.status() >= 400 && !response.url().includes('/_vercel/')) badResponses.push(`${response.status()} ${response.url()}`);
   });
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
@@ -175,22 +119,24 @@ test('(c) T29 — the call overlay renders real content in the production bundle
   await enterLab(page);
   await publishPinnedSpec(page);
 
-  await page.locator('.ph-published__cta').click();
-  const overlay = page.locator('.ph-call-overlay');
-  await expect(overlay).toBeVisible();
+  await page.locator('.ph-published__cta').focus();
+  await page.keyboard.press('Enter');
+  const audit = page.locator('[data-testid="audit-screen"]');
+  await expect(audit).toBeVisible();
+  await expect(audit.locator('[data-check]')).toHaveCount(5);
 
-  await expect(
-    overlay.locator('.ph-call'),
-    'THE CALL OVERLAY OPENED EMPTY IN THE PRODUCTION BUILD: the lazily-loaded call screen never ' +
-      'arrived, so the Act I -> Act II hand-off is dead in the shipped artifact. This is the T29 ' +
-      'non-analyzable-import defect, and it exists ONLY after bundling.',
-  ).toBeVisible();
-  await expect(overlay.locator('.ph-call__prompt')).not.toBeEmpty();
-  await expect(overlay.locator('.ph-call__option')).toHaveCount(2);
-  for (let i = 0; i < 2; i++) {
-    await expect(overlay.locator('.ph-call__option-title').nth(i)).not.toBeEmpty();
-    await expect(overlay.locator('.ph-call__option-sub').nth(i)).not.toBeEmpty();
-  }
+  await audit.locator('[data-check="siblings"]').focus();
+  await page.keyboard.press('Enter');
+  await expect(audit.locator('[data-testid="audit-result"]')).toHaveCount(1);
+  await audit.locator('[data-check="shuffle"]').click();
+  await expect(audit.locator('[data-testid="audit-result"]')).toHaveCount(2);
+  await expect(audit.locator('[data-check]')).toHaveCount(0);
+
+  const slider = audit.locator('#ph-audit-confidence');
+  await slider.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(slider).toHaveValue('55');
+  await expect(audit.locator('.ph-audit__percent')).toHaveText('55%');
 
   expect(
     badResponses,
@@ -222,7 +168,7 @@ test.describe('(d) T35 — reduced motion hides nothing and animates nothing', (
     await openApp(page);
     await enterLab(page);
     await page.locator('.ph-lab__abandon').click();
-    await page.locator('.ph-call__option').first().click();
+    await sealAnswer(page);
     await expect(page.locator('.ph-reveal')).toBeVisible();
 
     const blocks = page.locator('[data-block]');

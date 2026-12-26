@@ -516,7 +516,8 @@ export async function readClipboard(page: Page): Promise<string[]> {
 /**
  * §2.9's spoiler rule, as a shape.
  *
- * Line 2 is the emoji trail plus, iff a call was made, ` → ⚖️✅`/` → ⚖️❌`.
+ * Line 2 is the emoji trail plus, iff an answer was sealed, ` → ⚖️✅ 80%`
+ * (no mark at exactly 50%).
  * The ONLY glyphs allowed in it are the 🧾 prereg prefix, the 🍴 fork and ➕
  * peek marks, and one 📄/🏳️ terminal — none of which encodes the day's TYPE
  * or the verdict STAMP. The ⚖️ suffix says whether the call was right, which
@@ -529,9 +530,15 @@ export async function readClipboard(page: Page): Promise<string[]> {
 // optional 🧾, then fork groups, then the terminal. Written as an alternation
 // over parts rather than by loosening the character class, so a stray space
 // INSIDE a group, a leading space, or a doubled space still fails.
-export const SHARE_LINE2 = /^(🧾 )?([🍴➕]{1,5} )*(📄|🏳️)( → ⚖️(✅|❌))?$/u;
+export const SHARE_LINE2 = /^(🧾 )?([🍴➕]{1,5} )*(📄|🏳️)( → ⚖️(✅|❌)? \d+%)?$/u;
 
 /** §1(i): line 1 is the brand + issue number, then the locale's own tagline
  * as the hook. The tagline half is read from the catalog by the specs that
  * check it, so this only pins the invariant half and the separator. */
 export const SHARE_LINE1_PREFIX = (n: number) => `P-hackle #${n} · `;
+
+/** Seals whatever confidence is set on the audit and waits for the reveal. */
+export async function sealAnswer(page: Page): Promise<void> {
+  await page.locator('.ph-audit__seal').click();
+  await expect(page.locator('.ph-reveal')).toBeVisible();
+}

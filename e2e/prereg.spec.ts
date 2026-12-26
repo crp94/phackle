@@ -61,8 +61,8 @@ test('a preregistration day: choose the mode, commit blind, and land straight on
       'land on the reveal.',
   ).toBeVisible();
   await expect(
-    page.locator('.ph-call'),
-    'A PREREGISTRATION DAY ASKED FOR A CALL: §2.8 has no call step in Prereg Mode — there is nothing ' +
+    page.locator('[data-testid="audit-screen"]'),
+    'A PREREGISTRATION DAY WAS AUDITED: §2.8 has no such step in Prereg Mode — there is nothing ' +
       'to guess once the specification was fixed in advance.',
   ).toHaveCount(0);
   await expect(

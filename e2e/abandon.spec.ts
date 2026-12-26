@@ -1,24 +1,11 @@
 // T23 — FLOW C: the honest day (master spec §2.6, §2.7).
 //
-// Report a null result and take the call anyway. §2.6 is explicit that
-// "players who abandoned also make the call", and this is the one place the
-// Call renders as a WHOLE PAGE rather than as a modal over the Published
-// cover — the same component, a different container, and a path with no
-// celebration screen in it at all.
-//
-// DEVIATION FROM THE TASK BRIEF, stated plainly. The brief describes this
-// flow as "lab -> report null -> published(abandoned variant) -> call-as-page".
-// The store has no such step: `abandon()` sets `published: null` and moves
-// `screen` straight to `'call'` (src/game/store.ts), so there is no Published
-// screen on this path in any variant. The test asserts what the machine
-// actually does — and asserts the ABSENCE of a Published screen explicitly,
-// so if a published-on-abandon variant is ever introduced this test says so
-// rather than silently passing.
+// Report a null result, audit it anyway, and see no celebration on the way.
 import { expect, test } from '@playwright/test';
-import { PUZZLE_NUMBER, SHARE_LINE1_PREFIX, SHARE_LINE2, enterLab, openApp, readClipboard } from './harness';
+import { PUZZLE_NUMBER, SHARE_LINE1_PREFIX, SHARE_LINE2, enterLab, openApp, readClipboard, sealAnswer } from './harness';
 import { copy as enCopy } from '../src/content/en/copy';
 
-test('an abandoned day: report a null result, call as a full page, and reveal without a publication', async ({
+test('an abandoned day: report a null result, audit it, and reveal without a publication', async ({
   page,
 }) => {
   await openApp(page);
@@ -26,24 +13,17 @@ test('an abandoned day: report a null result, call as a full page, and reveal wi
   await enterLab(page);
   await page.locator('.ph-lab__abandon').click();
 
-  // --- THE CALL, as the whole page ----------------------------------------
-  const call = page.locator('.ph-call');
+  // --- THE AUDIT -----------------------------------------------------------
+  const audit = page.locator('[data-testid="audit-screen"]');
+  await expect(audit, 'REPORTING A NULL RESULT WENT NOWHERE.').toBeVisible();
+  await expect(page.locator('.ph-published'), 'AN ABANDONED DAY GOT A CELEBRATION.').toHaveCount(0);
+  await audit.locator('[data-check="adjust"]').click();
   await expect(
-    call,
-    'REPORTING A NULL RESULT WENT NOWHERE: §2.6 still owes the player the call.',
-  ).toBeVisible();
-  await expect(
-    page.locator('.ph-call-overlay'),
-    'THE ABANDON PATH RENDERED THE CALL AS A MODAL: there is no cover to dim on this path — the ' +
-      'call is the page.',
-  ).toHaveCount(0);
-  await expect(
-    page.locator('.ph-published'),
-    'AN ABANDONED DAY GOT A CELEBRATION: nothing was published, so there is nothing to celebrate.',
-  ).toHaveCount(0);
-  await expect(call.locator('.ph-call__option')).toHaveCount(2);
-
-  await call.locator('.ph-call__option').nth(1).click();
+    audit.locator('.ph-audit__line'),
+    'A NULL REPORT IS CHECKED ON ALL FOUR OUTCOMES: there is no single finding to look at.',
+  ).toHaveCount(4);
+  await audit.locator('#ph-audit-confidence').fill('30');
+  await sealAnswer(page);
 
   // --- REVEAL, in its abandoned form ---------------------------------------
   await expect(page.locator('.ph-reveal')).toBeVisible();
@@ -82,6 +62,6 @@ test('an abandoned day: report a null result, call as a full page, and reveal wi
     lines[1],
     'THE ABANDON TERMINAL IS MISSING: a day that reported a null result must end its trail in 🏳️, ' +
       'never the 📄 a publication earns.',
-  ).toMatch(/^🏳️ → ⚖️(✅|❌)$/u);
+  ).toMatch(/^🏳️ → ⚖️(✅|❌) 30%$/u);
   expect(lines[2], 'SHARE LINE 3 IS NOT THE LABELLED FORK/STREAK LINE.').toMatch(/^Forks: 0 · Streak: \d+$/);
 });

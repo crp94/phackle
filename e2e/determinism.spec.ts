@@ -35,6 +35,7 @@ import {
   readDial,
   readQuestion,
   turnKnobAndSettle,
+  sealAnswer,
 } from './harness';
 import type { Spec } from '../src/engine/types';
 
@@ -121,9 +122,7 @@ test("the reveal's accounting reports the same full-curve enumeration Node compu
   await expect(page.locator('.ph-briefing')).toBeVisible();
   await enterLab(page);
   await page.locator('.ph-lab__abandon').click();
-  await expect(page.locator('.ph-call')).toBeVisible();
-  await page.locator('.ph-call__option').first().click();
-  await expect(page.locator('.ph-reveal')).toBeVisible();
+  await sealAnswer(page);
 
   const figures = page.locator('.ph-reveal__accounting .ph-reveal__statement').first().locator('.ph-num');
   const [total, sig] = [await figures.nth(0).innerText(), await figures.nth(1).innerText()];

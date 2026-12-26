@@ -27,7 +27,7 @@ import { expect, test } from '@playwright/test';
 import { copy as en } from '../src/content/en/copy';
 import { copy as it } from '../src/content/it/copy';
 import { copy as es } from '../src/content/es/copy';
-import { enterLab, openApp, publishPinnedSpec } from './harness';
+import { enterLab, openApp, publishPinnedSpec, sealAnswer } from './harness';
 
 // §1(j)(2) split the honest verdict in two, so this is twelve strings now,
 // and the two new ones are the longest in the set — exactly the case the
@@ -52,7 +52,7 @@ test('every verdict label, in every locale, is drawn inside the stamp frame', as
   await enterLab(page);
   await publishPinnedSpec(page);
   await page.locator('.ph-published__cta').click();
-  await page.locator('.ph-call__option').first().click();
+  await sealAnswer(page);
   await expect(page.locator('.ph-reveal')).toBeVisible();
   await page.locator('[data-block="stamp"]').scrollIntoViewIfNeeded();
   await expect(page.locator('.ph-stamp__label')).not.toBeEmpty();
