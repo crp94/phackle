@@ -479,6 +479,8 @@ export type CopyKey =
   | 'about.priorArtOptionalStopping'
   | 'about.glossaryTitle'
   | 'about.contact'
+  | 'about.madeBy'
+  | 'about.otherGames'
   // T17 additions: the deploy-injected version string and the source-code link.
   | 'about.version'
   | 'about.sourceLink'
@@ -1500,6 +1502,8 @@ export const copy: Record<CopyKey, string> = {
     'Armitage, McPherson & Rowe (1969). Testing repeatedly as data accumulates inflates the false-positive rate on its own, which is why every extra batch you collect is counted against you when you face the truth.',
   'about.glossaryTitle': 'Glossary',
   'about.contact': 'Questions or bug reports welcome.',
+  'about.madeBy': 'Made by',
+  'about.otherGames': 'More daily games',
 
   // T17 additions — see the CopyKey union above.
   'about.version': 'Version {version}',

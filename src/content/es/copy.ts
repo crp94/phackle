@@ -558,6 +558,8 @@ export const copy: Record<CopyKey, string> = {
     'Armitage, McPherson y Rowe (1969). Contrastar una y otra vez a medida que se acumulan datos infla por sí solo la tasa de falsos positivos, y por eso cada lote extra que recoges se te cuenta cuando afrontas la verdad.',
   'about.glossaryTitle': 'Glosario',
   'about.contact': 'Se agradecen preguntas y avisos de errores.',
+  'about.madeBy': 'Hecho por',
+  'about.otherGames': 'Más juegos diarios',
 
   'about.version': 'Versión {version}',
   'about.sourceLink': 'Código fuente en GitHub',

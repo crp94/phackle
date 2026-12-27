@@ -128,6 +128,14 @@ describe('About — full mechanism disclosure, prior art, glossary', () => {
     expect(screen.queryByText(t('about.version', { version: 'dev' }))).toBeNull();
   });
 
+  it('names its author and links to the other games', () => {
+    render(<About t={t} glossary={glossary} />);
+    expect(screen.getByRole('link', { name: 'Carlos Rodríguez-Pardo' }).getAttribute('href')).toBe('https://carlosrodriguezpardo.es/');
+    for (const game of ['architectle', 'atletixi', 'cityle', 'climatle', 'geofauna', 'tileable']) {
+      expect(document.querySelector(`a[href="https://${game}.carlosrodriguezpardo.es"]`)).not.toBeNull();
+    }
+  });
+
   it('links to the GitHub repo with the sourceLink copy as its text', () => {
     render(<About t={t} glossary={glossary} />);
     const link = screen.getByRole('link', { name: t('about.sourceLink') });

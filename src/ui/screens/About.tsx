@@ -15,6 +15,15 @@ type TFunction = (key: CopyKey, params?: Record<string, string | number>) => str
  * (see copy.ts's own header comment: URLs are "handled by content modules,
  * not by this catalog"). */
 export const REPO_URL = 'https://github.com/crp94/phackle';
+const AUTHOR = { name: 'Carlos Rodríguez-Pardo', href: 'https://carlosrodriguezpardo.es/' };
+const OTHER_GAMES = [
+  { name: 'Architectle', href: 'https://architectle.carlosrodriguezpardo.es' },
+  { name: 'Partido a Partido', href: 'https://atletixi.carlosrodriguezpardo.es' },
+  { name: 'Cityle', href: 'https://cityle.carlosrodriguezpardo.es' },
+  { name: 'Climatle', href: 'https://climatle.carlosrodriguezpardo.es' },
+  { name: 'GeoFauna', href: 'https://geofauna.carlosrodriguezpardo.es' },
+  { name: 'Tileable', href: 'https://tileable.carlosrodriguezpardo.es' },
+];
 
 export interface GlossaryEntry {
   term: string;
@@ -115,6 +124,21 @@ export function About({ t, version, glossary, onClose }: AboutProps) {
       <p className="ph-about__prose">{t('about.contact')}</p>
 
       <p className="ph-about__meta">
+        <span>{t('about.madeBy')}</span>
+        <a className="ph-about__link" href={AUTHOR.href} rel="author">
+          {AUTHOR.name}
+        </a>
+      </p>
+      <p className="ph-about__meta ph-about__meta--next">
+        <span>{t('about.otherGames')}</span>
+        {OTHER_GAMES.map((game) => (
+          <a className="ph-about__link" key={game.href} href={game.href}>
+            {game.name}
+          </a>
+        ))}
+      </p>
+
+      <p className="ph-about__meta ph-about__meta--next">
         {/* gr6-024: no className. This span carries no rule of its own —
             .ph-about__meta's flex row, mono face and --muted are the whole
             treatment — and a class with no CSS is a promise the stylesheet

@@ -115,6 +115,10 @@
    declaration that lets a token with no break opportunity take one; `normal`
    and `break-word` both refuse, because neither may introduce a soft wrap
    inside a word that has no separator at all. */
+/* The lines under the first one: same line of type, closer together. */
+.ph-about__meta--next {
+  margin-top: var(--space-16);
+}
 .ph-about__link {
   color: var(--ink);
   text-decoration: underline;

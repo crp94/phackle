@@ -582,6 +582,8 @@ export const copy: Record<CopyKey, string> = {
     'Armitage, McPherson & Rowe (1969). Testare di continuo mentre i dati si accumulano gonfia da solo il tasso di falsi positivi, ed è per questo che ogni lotto in più che raccogli ti viene addebitato quando guardi in faccia la verità.',
   'about.glossaryTitle': 'Glossario',
   'about.contact': 'Domande e segnalazioni di problemi sono benvenute.',
+  'about.madeBy': 'Creato da',
+  'about.otherGames': 'Altri giochi quotidiani',
 
   'about.version': 'Versione {version}',
   'about.sourceLink': 'Codice sorgente su GitHub',
