@@ -22,6 +22,7 @@ const OTHER_GAMES = [
   { name: 'Cityle', href: 'https://cityle.carlosrodriguezpardo.es' },
   { name: 'Climatle', href: 'https://climatle.carlosrodriguezpardo.es' },
   { name: 'GeoFauna', href: 'https://geofauna.carlosrodriguezpardo.es' },
+  { name: 'Slice', href: 'https://slice.carlosrodriguezpardo.es' },
   { name: 'Tileable', href: 'https://tileable.carlosrodriguezpardo.es' },
 ];
 
